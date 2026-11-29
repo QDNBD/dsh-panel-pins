@@ -60,6 +60,27 @@
 - 新套件 `test-b107-skins.js`：24 项（默认/持久化/钳制/经典、gcount 钩子、分段控件标记、三段 CSS 门控、快照 parity、版本 parity）。
 - 全量 13 套件 353 项全绿（原 329 + 新 24）。
 
+## v1.12.1（b108）吸顶组头重影修复（2026-11-29）
+
+### 现象与根因（真机 CDP 实测）
+
+- 用户报告弹层「多个叠加在一起会有重影」（截图：吸顶组头文字与底下滚动的行叠成双影）。
+- 实测 `.dpp-ov-ghead` 计算样式：`opacity: 0.55`（从共享类 `.dpp-ov-head` 继承）、背景 `rgba(242,253,245,0.5)`、`backdrop-filter: none`。opacity 作用在整个元素上，把吸顶盖子本身也压到约 28% 不透明度——半透明主题（dsh-any-background 的 50% surface fill）下底行直接透过盖子。v1.11.1 只修了「盖子背景被同块内 `background: transparent` 覆盖」，没修共享类的 opacity 连带——两条是不同的坑。
+
+### 修复
+
+- 组头元素 `opacity: 1`；淡化感改由 `color: color-mix(in srgb, label-secondary 60%, transparent)` 承担（文字层级不变，盖子不再变透明）。
+- 盖子加 `-webkit-/backdrop-filter: var(--dsw-menu-backdrop-filter)`（与菜单表面同配方），底下行被模糊后才被盖住——即使 fill 很透也只透出模糊色块。hover 从 `opacity: .85` 改为 color-mix 加深，玻璃皮肤的冗余 hover 规则一并清掉。
+
+### 验证
+
+- 全量 13 套件 353 项全绿（b107 套件版本断言更新到 1.12.1）。
+- 真机免安装验证：CDP 注入修复规则（临时 style，已移除），计算样式 opacity 1 + blur(40px) 生效，截图确认重影消失；机器未动 profile。
+
+### 教训
+
+- **给共享类加 opacity 时要检查它的所有挂载面**：`.dpp-ov-head` 的 opacity 是给普通分组标题的，但 ghead 同时挂了它，opacity 连「盖在别人上面的背景」一起变透明——凡「元素自身带背景且叠在别的内容上」，层级感一律走 color/背景 alpha，不要走元素 opacity。
+
 ## 已知坑
 
 - **EXTRA_CSS 数组手改后必须跑 b90 套件 D 段**（1.4.7 事故）：声明块内混入裸选择器行（哪怕只是复制粘贴重复一行）= 坏声明，残余消费会吞掉其后**整段样式表**（无顶层 `;` 可停）；jsdom/`node --check` 都发现不了，只有 D 段的「无连续重复选择器行 + 末尾样式仍在」守卫能拦住。
