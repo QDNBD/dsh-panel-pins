@@ -102,6 +102,7 @@
       try {
         span.style.background = 'hsla(' + hue + ', 65%, 52%, .16)'
         span.style.color = 'hsl(' + hue + ', 52%, 50%)'
+        span.style.borderColor = 'hsla(' + hue + ', 52%, 50%, .45)'
       } catch (error) {
         /* inline style is cosmetic */
       }
