@@ -280,6 +280,48 @@
       root.classList.toggle(ICONONLY_CLASS, readIconOnly())
     }
 
+    // -------------------------------------------------------- interface skin
+
+    /**
+     * The active interface skin (v1.12.0). '' = classic look. Unknown or
+     * missing values fall back to SKIN_DEFAULT; never throws.
+     */
+    function readSkin() {
+      try {
+        const v = window.localStorage.getItem(SKIN_KEY)
+        if (v === null) return SKIN_DEFAULT
+        return SKIN_VALUES.indexOf(v) >= 0 ? v : SKIN_DEFAULT
+      } catch (error) {
+        return SKIN_DEFAULT
+      }
+    }
+
+    /** Persist a skin value; anything outside SKIN_VALUES is clamped. */
+    function writeSkin(value) {
+      try {
+        const v = SKIN_VALUES.indexOf(value) >= 0 ? value : SKIN_DEFAULT
+        window.localStorage.setItem(SKIN_KEY, v)
+      } catch (error) {
+        /* storage unavailable: skin is cosmetic */
+      }
+    }
+
+    /**
+     * Apply (or remove) the html.dpp-skin-<value> gate classes that switch
+     * between the CSS skin blocks. Class toggling keeps the stylesheet
+     * immutable — same contract as applyTidy/applyIconOnly.
+     */
+    function applySkin() {
+      if (typeof document === 'undefined') return
+      const root = document.documentElement
+      if (!root) return
+      const active = readSkin()
+      SKIN_VALUES.forEach(function (v) {
+        if (v === '') return
+        root.classList.toggle(SKIN_CLASS_PREFIX + v, active === v)
+      })
+    }
+
     // ------------------------------------------------------------- theme probe
 
     /**
@@ -650,6 +692,7 @@
         whitelist: readWhitelist(),
         iconOnly: readFlag(ICONONLY_KEY),
         tidy: readTidy(),
+        skin: readSkin(),
       }
     }
 
@@ -672,12 +715,16 @@
         writeWhitelist(Array.isArray(snap.whitelist) ? snap.whitelist : [])
         writeFlag(ICONONLY_KEY, snap.iconOnly !== false)
         writeTidy(snap.tidy !== false)
+        // v1.12.0: the skin rides the same snapshot — but only when the key
+        // is present, so older exports keep their stored skin untouched.
+        if (typeof snap.skin === 'string') writeSkin(snap.skin)
         // Caches + every applier, mirroring importSettings' replay list.
         whitelistCache = null
         labelIdMapCache = null
         applyConfig()
         applyTidy()
         applyIconOnly()
+        applySkin()
         restoreWhitelistedEverywhere()
         applyFold()
         applyFamily()

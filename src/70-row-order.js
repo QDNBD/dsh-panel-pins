@@ -96,6 +96,10 @@
       ttl.textContent = title
       head.appendChild(ttl)
       const cnt = document.createElement('span')
+      // v1.12.0: named hook for the skin CSS — precision hides the count on
+      // expanded groups, structure paints it as a chip. Text stays ' · N' so
+      // the classic look is byte-identical to pre-skin releases.
+      cnt.className = 'dpp-ov-gcount'
       cnt.textContent = countText ? ' · ' + countText : ''
       cnt.style.opacity = '.8'
       head.appendChild(cnt)

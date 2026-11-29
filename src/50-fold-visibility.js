@@ -172,6 +172,9 @@
       applyTheme()
       applyTidy()
       applyIconOnly()
+      // v1.12.0: the skin gate rides the same boot sequence as the other
+      // html-level layout classes.
+      applySkin()
       seedMapFromSlots()
       restoreWhitelistedEverywhere()
       applyFamily()

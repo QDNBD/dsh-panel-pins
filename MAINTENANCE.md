@@ -40,6 +40,26 @@
 
 **同步前预检**：确认安装副本结构是 `lib/`+`locale/` 子目录（曾两次被外部工具拍平）。
 
+## v1.12.0（b107）四套界面皮肤（2026-11-29）
+
+### 实现
+
+- 存储键 `dsh-panel-pins:skin`（'' = 经典 / precision / glass / structure，默认 **precision**）；`readSkin` 未知值钳回默认。`applySkin` 在 `<html>` 上切换 `dpp-skin-precision/-glass/-structure` 类（同 applyTidy 契约），启动（50-fold）、快照重放（30 两处）、工厂重置与设置页 `changeSkin` 四个路径都会触发。
+- 三套皮肤各是一段按 `html.dpp-skin-<名>` 门控的 CSS（51-extra-css 末段）；**无皮肤类时所有新规则都不命中**，经典外观与换肤前逐字节一致。
+- 70-row-order 的组头计数 span 补了 `dpp-ov-gcount` 类钩子（文本仍是 `' · N'`，经典观感不变）：precision 用 `[aria-expanded="true"]` 隐藏展开组的计数，structure 把它画成 chip。
+- 徽标的哈希上色是 JS 内联样式，皮肤 CSS 必须 `!important` 才能压住（precision 单色 / glass 缩成小圆点 / structure 单色，active 填充行内改白色系）。
+- 设置页新增 `dpp-set-seg` 分段控件（radiogroup + 四个 radio 按钮），皮肤随布局快照导出/导入（`skin: readSkin()` / `writeSkin(snap.skin)`，旧快照无此键时不写入）。
+
+### 教训
+
+- 皮肤设计来自 2026-11-29 的三方向探索（工作区 原型/方向A|B|C 三份可交互 HTML，用户全要）。教训同前：**先出多方向稿让用户挑，再写 CSS**；本轮新增的坑是子任务交付的三份稿里只有方向A能折叠组（CSS 漏了 `.g:not(.open) .grows{display:none}`）、方向C编造了面板名——父验收必须在真实浏览器里逐项过交互，不能只看静态检查。
+- glass 皮肤用 `color-mix(in srgb, var(--dsw-menu-surface-fill) 55%, transparent)` 稀释表面而不是硬编码白/黑——壁纸插件与亮暗主题都仍走宿主 token（同「已知坑」第 5 条）。
+
+### 回归
+
+- 新套件 `test-b107-skins.js`：24 项（默认/持久化/钳制/经典、gcount 钩子、分段控件标记、三段 CSS 门控、快照 parity、版本 parity）。
+- 全量 13 套件 353 项全绿（原 329 + 新 24）。
+
 ## 已知坑
 
 - **EXTRA_CSS 数组手改后必须跑 b90 套件 D 段**（1.4.7 事故）：声明块内混入裸选择器行（哪怕只是复制粘贴重复一行）= 坏声明，残余消费会吞掉其后**整段样式表**（无顶层 `;` 可停）；jsdom/`node --check` 都发现不了，只有 D 段的「无连续重复选择器行 + 末尾样式仍在」守卫能拦住。
@@ -342,3 +362,79 @@ Start-Process 'C:\...\DeepSeek Harness\DeepSeek Harness.exe' -ArgumentList '--re
 - **回归**：全量 **289 项全绿**（测试直读 lib/client.js，构建产物即被测对象）；真机冒烟（正式包）：`/` 菜单行 ✓、真点击开面板 ✓、Esc ✓、`/启动` 直达 ✓，安装文件含 1.9.1。
 - **回退路径**：tag/分支 `backup/pre-module-split`（= e26abbc）+ 本地快照 `.tmp-dpp-test/backup-client-1.9.0/`；`git checkout backup/pre-module-split -- lib/client.js` 一条命令还原单文件形态。
 - **约定（拆分后）**：改 UI/逻辑一律改 `src/`，pack.ps1 会自动构建；**不要再手改 lib/client.js**（会被下次构建覆盖）。新增模块沿用数字前缀保证排序即顺序。
+
+## v1.10.0（b103）右栏标签页管理 + 启动器拖拽入组 + palette 键位提示（2026-11-27）
+
+三项全部来自 OPPORTUNITIES.md 遗留清单：P0-1 边界扩展（第七节第 3 条拍板项，用户授权按推荐方案落地）、竞品对照表缺口（拖拽入组）、可发现性补丁（palette 提示行）。无新宿主服务，纯显示层。
+
+### ① 右栏标签页可管理（隐藏/恢复 + 重命名）
+
+- **两个新存储键**（`30-storage-state.js` 末尾）：`dsh-panel-pins:right-tabs-hidden`（kind 数组）、`dsh-panel-pins:right-tabs-renames`（kind→显示名对象）。**键选 kind 而非 label**——kind 是宿主 `openTab()` 的稳定句柄，无跨语言漂移，也就不需要 sidebar 那套 label-id-map（`80-overlay` 右栏组与 `01-entry-pinyin` 键常量注释均写明）。
+- **过滤位置**：`openOverlay` 里在空菜单守卫**之前**过滤（全隐藏 + 无其它来源时不出菜单，与 v1.6.0 的守卫意图一致）；隐藏项进「已隐藏」组（计数 = 侧栏隐藏条目 + 隐藏 kind），点击恢复先 `closeOverlay`（与侧栏隐藏行恢复同款行为），恢复行显示名取「重命名 → 注册表 title → kind」三级兜底。
+- **重命名编辑器**：`beginRightTabRename`（`80-overlay.js` 顶部）复用 `.dpp-rename-float` CSS，但**独立于侧栏改名机制**（`81-ctx-menu` 的 beginRowRename 深耦合侧栏行 DOM 与 rename store）——右栏编辑器挂 `data-dpp-rt="1"` 标记，Enter 提交/Esc 取消/点外提交，空值 = 删除条目恢复宿主 title。显示名同时是搜索文本（`menuItems.text = dn`），拼音搜索自动生效。
+- **悬停动作**：右栏行只有「隐藏 + 重命名」两个动作——右栏标签页不是侧栏行，钉住/置顶无意义，刻意不复用 buildOverlayActs。
+
+### ② 启动器拖拽入组（鼠标 HTML5 DnD）
+
+- **行为**：存在自定义分组时，「全局面板」与 `cg:*` 行设 `draggable`；拖到 `cg:<gid>` 组头入组（先离开旧组），拖到 `panel` 组头移出全部分组；`commitOverlayGroupDrop` 写 store + toast + `refreshAll()` + `openOverlay(launcher)` 原地重建。同组重复拖 = 无变更不重建（`changed` 短路）。落点组头加 `.dpp-drop-hint`（brand 色 inset outline，`51-extra-css`）。
+- **两个既有约定造成的边界（有意不改）**：①**空自定义分组不渲染组头**（`empty groups stay hidden`），所以首个成员仍从设置页「＋面板」添加，拖拽管理适用于已有成员的分组；②`panel` 组头只在它有行时渲染——全部分组成员都被分组时无法拖出（全局组头不可见），设置页仍是兜底管理面。README 如实写明。
+- **与侧栏拖拽的隔离（92-drag.js 两处护栏）**：overlay 行是插件自己的 button，`isRowButton` 会误认——侧栏的 document 级 `dragover`（显示蓝插入线）与 `onTouchStart`（长按拖拽）都加了 `overlay.contains(...)` 提前返回；否则拖拽入组时侧栏亮插入线、触屏长按菜单行会错误触发 `commitRowDrop` 重排。**拖拽入组明确限定鼠标**（触屏路径属侧栏，未扩展），README 如实标注。
+
+### ③ palette 键位提示
+
+- 非菜单模式的 `.dpp-ov-hint` 自 v1.2.1 就有，palette（Ctrl+K）一直没有——补齐同一行（输入即搜/Enter/Esc/Alt+数字），有自定义分组时两处都追加「拖到分组标题可入组」短语（无分组时不写，避免撒谎）。
+
+### 回归与状态
+
+- 新套件 `D:/code/.tmp-dpp-test/test-b103-righttabs-manage.js` **39 项**（右栏列型/计数/悬停动作、隐藏-存储-恢复全链、改名显示+存储+空值重置、palette 同源；拖拽入组/移出/换组/同组幂等/无分组不可拖、drop hint 类进退、分组短语条件出现；palette 提示行）。**测试坑**：恢复/提交后弹层有时已重建有时已关闭——恢复是先 close，提交是原地 rebuild，断言前要区分取「现存 overlay」还是重新 openMenu；`JSON.stringify` 断言数组勿忘括号。
+- 全量 **287 项全绿**（b103 39 + b84 26 + b85 29 + b90 29 + b95 16+25 + b96 33 + b98 16 + b99 34 + b100 24 + b101 16）。`test-b86-final.js` 文件自身编码损坏（UTF-8 被按 GBK 重存，L174 SyntaxError）无法参与——**既有失败**（v1.9.1 时代该套件还是 41 项全绿，损坏发生在其后、与本轮无关），建议从 git 历史恢复该文件。
+- **未做**（按约定等用户）：pack.ps1（会同步 desktop profile）、commit/push、npm publish。
+
+## v1.11.0（b104）拖拽手势闭环 + 弹层视觉打磨（2026-11-28）
+
+v1.10.0 两个记录在案的死区 + 竞品对照表的视觉小项，全部不碰宿主契约。
+
+### ① 触屏拖拽入组（92-drag 触屏段）
+
+- **复用侧栏长按手势模型**：onTouchStart 现在分流——overlay 内只有带 `data-dpp-draggable` 标记的行（鼠标路径在拖拽接线时同时打 `data-dpp-draggable=<groupKey>` 与 `data-dpp-label=<rawLabel>`）会武装入组手势，其余节点（搜索框/组头/底部行）不武装任何手势；侧栏路径原样保留。armed→拖态（touchmove preventDefault + elementFromPoint 找组头落点 + `.dpp-drop-hint`）→ 松手走 **同一条 commitOverlayGroupDrop**（label 取 `data-dpp-label`，custom groups 存的是原名单不是显示名）；armed 未动松手不开面板（弹层无右键菜单），只抑制 400ms 点击防误开。落点组头必须属于当前活 overlay（重建过的旧节点不算）。
+- **overlayLauncherRef**（60-launcher）：触屏路径拿不到 openOverlay 闭包里的 launcher 引用，新增模块级变量在每次 open 时记录、closeOverlay 清空，commit 后用它重建菜单。
+- **构建器首立功**：onTouchStart 重写时引入了第二个 `const t`，build-client.mjs 的 vm.Script 解析直接拦下——拆分时代加的语法校验第一次抓到真错。
+
+### ② 拖拽死区修复（80-overlay）
+
+- **约定变更（有意）**：「空分组不渲染头」改为「存在自定义分组时空分组也渲染头（无计数）」——头就是首个成员的拖拽落点；没有任何自定义分组时旧约定不变。「全局面板」头在 hasCustomGroups 时**常驻**（面板全部分组后仍可拖回头上移出）。配套：applyFilter 空查询分支给 panel/cg 头加例外（无可见子行也显示，折叠态除外），折叠记忆优先级不变（A5 断言：折叠的空组头过滤后隐藏）。
+- **已知残留**：palette 里空组头同样渲染（与菜单对称）；「没有自定义分组时改了分组名」之类的边缘与旧版一致。
+
+### ③ 弹层视觉打磨
+
+- **组头吸顶**：`.dpp-ov-ghead` 加 `position: sticky; top: 0; z-index: 2` + 与 `.dpp-overlay` 相同的 menu-surface token 背景（未吸顶时与弹层底色同色，无感；吸顶后盖住滚过的行）。
+- **彩色字母徽标**：letterBadge 以**全名**做 31 进制哈希取 hue，`hsla(H,65%,52%,.16)` 背景 + `hsl(H,52%,50%)` 文字——同名同色、跨重启稳定，中等明度两套主题都可读；有 SVG 图标的行不走 badge，不受影响。
+- **搜索一键清空**：`.dpp-ov-searchwrap`（relative）包住 search + `.dpp-ov-clear`（absolute，× icon 新常量 ICON_CLEAR）；input 事件与 **applyFilter 入口**双处 syncSearchClear（预设命名模式的程序化赋值不会触发 input 事件）——点击清空并 focus 回搜索框；有输入才出现。Esc 语义不变（关弹层）。
+- **当前面板强调条**：buildPanelItem/recent/family 三处原本只有 6px 圆点的行，现在同时加 `.dpp-ov-active`（品牌色 inset 2px 左条 + hover 同款底色）。
+- **MRU 上限可配置**：新键 `dsh-panel-pins:mru-cap`（readMruCap/writeMruCap，钳位 0–9，缺失/非法回退 RECENT_CAP=5——旧用户零变化，0 = 关闭「最近使用」组）；readRecent/writeRecent 改用 readMruCap()，recordRecent 经 writeRecent 自动生效；设置页滑块 0–9（无单位），恢复默认布局重置为 5，dpp:store-changed('mru-cap') 驱动滑块同步。
+
+### 回归与状态
+
+- 新套件 `D:/code/.tmp-dpp-test/test-b104-launcher-polish.js` **42 项**（空组头/全局面板头常驻 + 两种拖拽提交、搜索-清空循环后头可见、折叠空组、**全手势触屏入组**（jsdom 手搓 touch 事件 + elementFromPoint 桩 + 真实 500ms 计时）、armed 未动不提交不误开、徽标着色确定性、清空按钮全链 + palette、强调条、MRU 默认 5/3/0/钳位、新 CSS 标记 + 无连续重复选择器行）。
+- 全量 **329 项全绿**（b104 42 + b103 39 + b84 26 + b85 29 + b90 29 + b95 16+25 + b96 33 + b98 16 + b99 34 + b100 24 + b101 16）。b103 39 项零回归——空组头变更不影响其非空分组断言。
+- **测试坑**：jsdom 的 cssstyle 会把 `hsl()` 规范化成 `rgb()` 字符串——着色断言只能查「颜色已内联」；Ctrl+K 在菜单开着时是**关闭**（搜索框吃掉），palette 测试要单独 boot；`boot({})` 后 `doc.elementFromPoint` 需桩（jsdom 未实现）。
+- **真机端到端**（CDP 9333，`cdp-verify-b104.js` + `cdp-verify-b104-v3.js`）：V0 插件报告 1.11.0 ✓；V1 启动器开菜单 → 组头 computed `position: sticky` ✓、清空按钮初始隐藏/有输入出现/点击清空+回焦 ✓、34 个字母徽标带内联色 ✓、无分组时提示文案不写入手势 ✓；V2 预置存储+重启 → **空分组头渲染为拖拽落点** ✓、8 行带 `data-dpp-draggable/-label` ✓、提示文案含手势 ✓、`mru-cap=3` 时最近使用恰 3 行 ✓（清理已还原）；V3 设置页「面板收纳」→ MRU 滑块在（min=0/max=9/value=5）✓；控制台错误甄别——仅宿主自身资源 404，**插件零错误** ✓。**触屏手势真机无法验证**（无触屏设备，CDP 不能合成可信 touch 序列），由 jsdom 42 项覆盖（含全手势时序/提交/抑制），待真实触屏设备复验。
+- **未做**（按约定等用户）：commit/push、npm publish（pack.ps1 已跑：1.11.0 三处同步，SRC==INST）。
+
+## v1.11.1（b105）纯视觉打磨（2026-11-28）
+
+零行为变更、零新存储，全部 token 驱动（亮/暗/壁纸主题兼容）。
+
+- **改动**：`.dpp-overlay`/`.dpp-ctx`/`.dpp-rename-float` 单层硬阴影 → 两层柔影（近距贴合 + 远距弥散）+ 圆角 12px；`.dpp-ov-ghead` 升级为半粗（600）字距 0.4px 的次级色小标题 + hover 过渡；`.dpp-ov-item` 加 background/box-shadow 0.12s 过渡；`.dpp-kb` 键盘高亮补品牌色左条（与 v1.11.0 的 active 条同一视觉语言）；`.dpp-ov-letter` 去掉 opacity .75 灰罩（60-launcher 的 letterBadge 补 inline borderColor 与文字同色 hsla(H,52%,50%,.45)）；空态留白加大；搜索框 border-color 过渡；`prefers-reduced-motion: reduce` 时过渡全部关闭。
+- **顺带修真 bug**：v1.11.0 的 sticky 组头背景被同一规则块内后面的 `background: transparent` 覆盖——吸顶时组头透底（b104 的 G 断言只查了 `position: sticky` 在场，没查覆盖顺序；真机 computed backgroundColor 才暴露）。本版删除该行，吸顶盖色生效。
+- **回归**：12 套件 **329 项全绿**（b90 样式表守卫 + b104 全部标记零回归）。
+- **真机**（`cdp-visual-b105.js` + 后续探针）：8/9 自动断言 + 补测——计算样式核实：圆角 12px、双层阴影、组头 sticky+600、行过渡在场；**↑↓ 键盘高亮的品牌色左条确认生效**（`rgb(15,215,78) 2px inset`——首轮读数是 0.12s 过渡未完成的采样，延时复测推翻）；徽标色/描边/不透明度全对。**组头次级色未生效**：该宿主装了壁纸主题（dsh-any-background），其 label-secondary 与主色同值——fallback inherit 兜住了，观感靠字重/字距仍然成立，不改。**暗色截图未取得**：宿主外观被壁纸插件接管（dab-seg-item 亮色/暗色/自动），伪造 presenter 信号与 CDP prefers-color-scheme 模拟都不能让宿主真正换肤；点过一次「暗色」已还原为「亮色」（HSL/RGB 分段未动）。截图 `shots-v1111-light.png`（亮色）已交付。
+- **发布**：pack.ps1 全绿（1.11.1 三处同步，SRC==INST sha `d11275f0…`），宿主重启加载 ✓。commit/push/npm 待用户。
+
+## v1.11.2（b106）设置页视觉拉齐（2026-11-28）
+
+零行为变更。`.dpp-set-card` 12px 圆角 + 两层柔影（比弹层轻一档，卡片在页面上不悬浮）+ padding 4px 16px；`.dpp-set-label` font-weight 500；`.dpp-set-val` 改浅底胶囊（padding 2px 8px / radius 6 / layer-2 底色）；开关行 hover 整行反馈（`.dpp-set-card .dpp-set-row:has(.dpp-set-switch):hover`，:has 在 Chromium 152 可用）；`.dpp-set-reset` 加过渡；reduced-motion 块扩充到设置页全部动效。
+
+- **踩坑**：CSS 注释字符串里的英文撇号（"overlay's"）会把单引号 JS 字符串截断——build-client 的 vm.Script 校验拦截了（第二次立功），措辞改写避开撇号；01/99 模块单独 `node --check` 本就不闭合（拼接片段），误报不处理。
+- **回归**：12 套件 **329 项全绿**（首次构建失败导致的 b85 版本不一致失败随重建消除）。
+- **真机**（`cdp-visual-b106.js`）：9/9——卡片 12px/双层影/行过渡+8px 圆角/数值胶囊/标签 500 全部在 computed style 里确认；截图 `shots-v1112-settings.png` 已交付。pack 三处同步 1.11.2，宿主重启加载 ✓。commit/push/npm 待用户。

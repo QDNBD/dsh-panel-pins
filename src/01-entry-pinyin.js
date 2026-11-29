@@ -195,6 +195,16 @@ window.__ModuleLoader__.load({
     const ICONONLY_KEY = 'dsh-panel-pins:icon-only'
     const ICONONLY_CLASS = 'dpp-icononly'
 
+    // Interface skins (v1.12.0): the three visual directions from the
+    // 2026-11-29 design exploration, switchable live from the Settings page.
+    // Each non-empty value gates its own CSS block on an html.dpp-skin-<value>
+    // class; '' (classic) keeps the pre-skin look untouched. The default is
+    // 'precision' (direction A) per the user's pick; classic stays available.
+    const SKIN_KEY = 'dsh-panel-pins:skin'
+    const SKIN_CLASS_PREFIX = 'dpp-skin-'
+    const SKIN_VALUES = ['', 'precision', 'glass', 'structure']
+    const SKIN_DEFAULT = 'precision'
+
     // Numeric tunables (vh/px), edited from the Settings page section and
     // applied as CSS custom properties on <html>.
     const PANEL_MAX_KEY = 'dsh-panel-pins:panel-list-max'
@@ -260,7 +270,7 @@ window.__ModuleLoader__.load({
     const BUILD = 'b106'
     // Keep in sync with package.json — shown on the Settings page so an
     // installed build can be identified at a glance (verify-install aid).
-    const VERSION = '1.11.2'
+    const VERSION = '1.12.0'
     // v1.3.3: feedback channels. Channel A is this repo's issue tracker
     // (pre-filled title/body via URL params). Channel B is the PLUGIN OWNER's
     // own Feishu form — submissions land in a base the author actually reads
@@ -377,6 +387,14 @@ window.__ModuleLoader__.load({
       setFamilyDetail: zh ? '第三方插件入口行（无论位于顶部还是底部）收进「面板」菜单' : 'Fold third-party entry rows — top or bottom — into the Panels menu',
       setTidy: zh ? '紧凑底部区' : 'Compact footer',
       setTidyDetail: zh ? '底部插件区限高 + 内部滚动，二维码缩小' : 'Cap the footer area with internal scrolling; shrink QR codes',
+      setSkin: zh ? '界面风格' : 'Interface style',
+      setSkinDetail: zh
+        ? '四种外观随时切换，改动即时生效：经典 / 精密工具 / 柔雾玻璃 / 结构分区'
+        : 'Four looks, switchable any time — applies live: Classic / Precision / Soft glass / Structure',
+      skinClassic: zh ? '经典' : 'Classic',
+      skinPrecision: zh ? '精密工具' : 'Precision',
+      skinGlass: zh ? '柔雾玻璃' : 'Soft glass',
+      skinStructure: zh ? '结构分区' : 'Structure',
       setPanelMax: zh ? '面板列表限高' : 'Panel list max height',
       setFootMax: zh ? '底部插件区限高' : 'Footer area max height',
       setOverlayMax: zh ? '弹层菜单限高' : 'Panels menu max height',

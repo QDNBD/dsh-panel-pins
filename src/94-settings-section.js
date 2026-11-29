@@ -12,6 +12,8 @@
       const [tidyQr, setTidyQr] = React.useState(readTidyQr())
       const [tidyBrand, setTidyBrand] = React.useState(readTidyBrand())
       const [tidyMeter, setTidyMeter] = React.useState(readTidyMeter())
+      // v1.12.0: interface skin (classic / precision / glass / structure).
+      const [skin, setSkin] = React.useState(readSkin())
       const [panelMax, setPanelMax] = React.useState(readPanelMax())
       const [footMax, setFootMax] = React.useState(readFootMax())
       const [overlayMax, setOverlayMax] = React.useState(readOverlayMax())
@@ -126,6 +128,14 @@
         writeTidy(next)
         applyTidy()
         setTidy(next)
+      }
+      // v1.12.0: interface skin — one write + one class toggle flips every
+      // gated CSS block at once; the stylesheet itself never changes.
+      function changeSkin(value) {
+        const next = SKIN_VALUES.indexOf(value) >= 0 ? value : SKIN_DEFAULT
+        writeSkin(next)
+        applySkin()
+        setSkin(next)
       }
       // v1.4.0: bridge toggle — retracts or rebuilds every bridged page on
       // flip; the overlay group follows the same store on its next open.
@@ -406,6 +416,10 @@
         applyIconOnly()
         applyTidy()
         applyConfig()
+        // v1.12.0: factory reset also falls back to the default skin.
+        writeSkin(SKIN_DEFAULT)
+        applySkin()
+        setSkin(SKIN_DEFAULT)
         setRowsHid(true)
         setFamily(true)
         setIconOnly(false)
@@ -470,6 +484,7 @@
         setTidyQr(readTidyQr())
         setTidyBrand(readTidyBrand())
         setTidyMeter(readTidyMeter())
+        setSkin(readSkin())
         setPanelMax(readPanelMax())
         setFootMax(readFootMax())
         setOverlayMax(readOverlayMax())
@@ -534,6 +549,48 @@
         )
       }
 
+      // v1.12.0: the interface-skin segmented control. Radiogroup semantics;
+      // the active option is written by aria-checked (same convention as the
+      // wallpaper plugin's own segmented control).
+      function skinRow() {
+        const opts = [
+          ['', LABEL.skinClassic],
+          ['precision', LABEL.skinPrecision],
+          ['glass', LABEL.skinGlass],
+          ['structure', LABEL.skinStructure],
+        ]
+        return h(
+          'div',
+          { className: 'dpp-set-row dpp-set-skinrow' },
+          h(
+            'div',
+            { className: 'dpp-set-texts' },
+            h('div', { className: 'dpp-set-label' }, LABEL.setSkin),
+            h('div', { className: 'dpp-set-detail' }, LABEL.setSkinDetail),
+          ),
+          h(
+            'div',
+            { className: 'dpp-set-seg', role: 'radiogroup', 'aria-label': LABEL.setSkin },
+            opts.map(function (o) {
+              return h(
+                'button',
+                {
+                  key: o[0] || 'classic',
+                  type: 'button',
+                  className: 'dpp-set-seg-item',
+                  role: 'radio',
+                  'aria-checked': skin === o[0] ? 'true' : 'false',
+                  onClick: function () {
+                    changeSkin(o[0])
+                  },
+                },
+                o[1],
+              )
+            }),
+          ),
+        )
+      }
+
       // v1.2.1: drag a settings JSON file onto the section to import it —
       // same sentinel validation and replay chain as the file-picker channel.
       // All handlers are defensive: drag UX must never throw into React.
@@ -582,6 +639,7 @@
         h(
           'div',
           { className: 'dpp-set-card' },
+          skinRow(),
           switchRow(LABEL.setRows, LABEL.setRowsDetail, rowsHid, toggleRows),
           switchRow(LABEL.setFamily, LABEL.setFamilyDetail, family, toggleFamily),
           switchRow(LABEL.setIconOnly, LABEL.setIconOnlyDetail, iconOnly, toggleIconOnly),
