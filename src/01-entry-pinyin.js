@@ -270,7 +270,7 @@ window.__ModuleLoader__.load({
     const BUILD = 'b106'
     // Keep in sync with package.json — shown on the Settings page so an
     // installed build can be identified at a glance (verify-install aid).
-    const VERSION = '1.12.1'
+    const VERSION = '1.13.0'
     // v1.3.3: feedback channels. Channel A is this repo's issue tracker
     // (pre-filled title/body via URL params). Channel B is the PLUGIN OWNER's
     // own Feishu form — submissions land in a base the author actually reads
@@ -416,6 +416,8 @@ window.__ModuleLoader__.load({
         ? '打开一次「更多」菜单以识别该面板后即可操作'
         : 'Open the More menu once so this panel can be identified',
       setPinEmpty: zh ? '尚未发现面板' : 'No panels found yet',
+      setFilterPh: zh ? '输入名称过滤…' : 'Type to filter…',
+      setNoMatch: zh ? '没有匹配的行' : 'No matching rows',
       rowOrderTitle: zh ? '行排序' : 'Row order',
       rowOrderDetail: zh
         ? '侧栏行被拖动或「移到最前」过，这里的顺序覆盖宿主默认。恢复默认即清空自定义顺序。'

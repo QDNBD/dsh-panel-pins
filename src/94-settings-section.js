@@ -22,6 +22,14 @@
       const [whitelist, setWhitelist] = React.useState(readWhitelist())
       const [available] = React.useState(readAvailableEntries())
       const [panelList, setPanelList] = React.useState(readPanelList())
+      // v1.13.0 (b109): long-list ergonomics — in-card search + fold. Both
+      // cards render EVERY entry; with dozens of plugins they become a long
+      // scroll. Filters are case-insensitive contains; folding applies only
+      // to an empty query (searching is how a specific row is reached).
+      const [wlQuery, setWlQuery] = React.useState('')
+      const [wlShowAll, setWlShowAll] = React.useState(false)
+      const [pinQuery, setPinQuery] = React.useState('')
+      const [pinShowAll, setPinShowAll] = React.useState(false)
       // v1.0.0: layout presets + custom panel groups (own cards below).
       const [presets, setPresets] = React.useState(function () {
         try {
@@ -535,6 +543,93 @@
         importSettingsFromFile()
       }
 
+      // v1.13.0 (b109): helpers for the whitelist / pin-manager cards.
+      // Threshold 6 (user call, 2026-11-29): the installed set is 8-9 rows,
+      // so 10 would never fire on this machine.
+      const CARD_FOLD_AT = 6
+      function filterRows(list, query) {
+        const q = String(query || '').trim().toLowerCase()
+        if (!q) return list
+        return list.filter(function (item) {
+          return String(item.label || '').toLowerCase().indexOf(q) >= 0
+        })
+      }
+      function foldRows(list, query, showAll) {
+        if (query || showAll || list.length <= CARD_FOLD_AT) return { rows: list, folded: false }
+        return { rows: list.slice(0, CARD_FOLD_AT), folded: true }
+      }
+      function listControls(allCount, filteredCount, fold, query, onQuery, showAll, onShowAll) {
+        const out = []
+        if (allCount > CARD_FOLD_AT) {
+          out.push(
+            h(
+              'div',
+              { className: 'dpp-set-search' },
+              h(
+                'svg',
+                {
+                  className: 'dpp-set-search-ico',
+                  viewBox: '0 0 14 14',
+                  width: 13,
+                  height: 13,
+                  'aria-hidden': 'true',
+                },
+                h('circle', { cx: 6, cy: 6, r: 4.4, fill: 'none', stroke: 'currentColor', strokeWidth: 1.4 }),
+                h('line', { x1: 9.4, y1: 9.4, x2: 12.6, y2: 12.6, stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round' }),
+              ),
+              h('input', {
+                type: 'text',
+                className: 'dpp-set-input',
+                placeholder: LABEL.setFilterPh,
+                'aria-label': LABEL.setFilterPh,
+                value: query,
+                onInput: function (event) {
+                  onQuery(event.target.value)
+                },
+              }),
+            ),
+          )
+        }
+        if (fold.folded) {
+          out.push(
+            h(
+              'div',
+              { className: 'dpp-set-inputrow dpp-set-center' },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dpp-set-x dpp-set-foldbtn',
+                  onClick: function () {
+                    onShowAll(true)
+                  },
+                },
+                (zh ? '显示全部 ' : 'Show all ') + filteredCount + (zh ? ' 行' : ''),
+              ),
+            ),
+          )
+        } else if (!query && showAll && filteredCount > CARD_FOLD_AT) {
+          out.push(
+            h(
+              'div',
+              { className: 'dpp-set-inputrow dpp-set-center' },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dpp-set-x dpp-set-foldbtn',
+                  onClick: function () {
+                    onShowAll(false)
+                  },
+                },
+                zh ? '收起' : 'Collapse',
+              ),
+            ),
+          )
+        }
+        return out
+      }
+
       function switchRow(label, detail, on, onToggle, extraClass) {
         return h(
           'div',
@@ -712,18 +807,26 @@
           ),
           available.length === 0
             ? h('div', { className: 'dpp-set-empty' }, LABEL.setPickEmpty)
-            : available.map(function (avail) {
-                const rowId = avail.id || null
-                return switchRow(
-                  avail.label,
-                  null,
-                  isWhitelisted(avail.label, rowId),
-                  function () {
-                    toggleWhitelistEntry(avail.label, rowId)
-                  },
-                  'dpp-set-subrow',
+            : (function () {
+                const filtered = filterRows(available, wlQuery)
+                const fold = foldRows(filtered, wlQuery, wlShowAll)
+                const head = listControls(available.length, filtered.length, fold, wlQuery, setWlQuery, wlShowAll, setWlShowAll)
+                if (filtered.length === 0) return head.concat([h('div', { className: 'dpp-set-empty' }, LABEL.setNoMatch)])
+                return head.concat(
+                  fold.rows.map(function (avail, idx) {
+                    const rowId = avail.id || null
+                    return switchRow(
+                      avail.label,
+                      null,
+                      isWhitelisted(avail.label, rowId),
+                      function () {
+                        toggleWhitelistEntry(avail.label, rowId)
+                      },
+                      'dpp-set-subrow' + (fold.folded && idx === fold.rows.length - 1 ? ' dpp-set-fade' : ''),
+                    )
+                  }),
                 )
-              }),
+              })(),
         ),
         // v1.0.0: layout presets card.
         h(
@@ -1207,7 +1310,12 @@
           ),
           panelList.length === 0
             ? h('div', { className: 'dpp-set-empty' }, LABEL.setPinEmpty)
-            : panelList.map(function (panel) {
+            : (function () {
+                const filtered = filterRows(panelList, pinQuery)
+                const fold = foldRows(filtered, pinQuery, pinShowAll)
+                const head = listControls(panelList.length, filtered.length, fold, pinQuery, setPinQuery, pinShowAll, setPinShowAll)
+                if (filtered.length === 0) return head.concat([h('div', { className: 'dpp-set-empty' }, LABEL.setNoMatch)])
+                return head.concat(fold.rows.map(function (panel, idx) {
                 // Drag-to-reorder top pins (v0.10.0): drag a top-pinned row
                 // onto another top-pinned row to reorder TOP_KEY. HTML5 DnD,
                 // guarded — the pin manager must never throw into React.
@@ -1215,7 +1323,7 @@
                 return h(
                   'div',
                   {
-                    className: 'dpp-set-chip' + (draggable ? ' dpp-draggable' : ''),
+                    className: 'dpp-set-chip dpp-set-pinrow' + (draggable ? ' dpp-draggable' : '') + (fold.folded && idx === fold.rows.length - 1 ? ' dpp-set-fade' : ''),
                     key: panel.id,
                     draggable: draggable ? 'true' : 'false',
                     'data-dpp-topid': draggable ? panel.id : undefined,
@@ -1309,7 +1417,8 @@
                     panel.pinned ? LABEL.setPinUnpin : LABEL.setPinRestore,
                   ),
                 )
-              }),
+                }))
+              })(),
         topStats.stored > 0 && topStats.matched === 0
           ? h('div', { className: 'dpp-set-empty' }, LABEL.setTopNoMatch)
           : null,
