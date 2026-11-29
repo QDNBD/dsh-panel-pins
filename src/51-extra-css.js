@@ -320,7 +320,14 @@
       '  text-overflow: ellipsis;',
       '}',
       // Collapsible group header (v0.10.0): clickable, chevron shows the fold.
+      // v1.11.0: sticky — long lists keep their group name pinned while the
+      // body scrolls; the surface token matches the overlay so the head is
+      // invisible until it actually sticks.
       '.dpp-ov-ghead {',
+      '  position: sticky;',
+      '  top: 0;',
+      '  z-index: 2;',
+      '  background: var(--dsw-menu-surface-fill, var(--dsw-specific-menu, var(--dsw-alias-bg-layer-2, transparent)));',
       '  display: flex;',
       '  align-items: center;',
       '  gap: 4px;',
@@ -640,6 +647,46 @@
       '.dpp-rename-float .dpp-row-rename:focus {',
       '  border-color: var(--dsw-alias-state-business-primary, #4d6bfe);',
       '}',
+      // v1.10.0: drag-into-group drop hint on overlay group heads — brand
+      // outline, inset so the head layout never shifts mid-drag.
+      '.dpp-ov-ghead.dpp-drop-hint {',
+      '  outline: 2px solid var(--dsw-alias-brand-primary, #4d6bfe);',
+      '  outline-offset: -2px;',
+      '  border-radius: 8px;',
+      '}',
+      // v1.11.0: search row wrapper + one-tap clear button.
+      '.dpp-ov-searchwrap {',
+      '  position: relative;',
+      '  flex: none;',
+      '}',
+      '.dpp-ov-searchwrap .dpp-ov-search { padding-right: 28px; }',
+      '.dpp-ov-clear {',
+      '  position: absolute;',
+      '  right: 4px;',
+      '  top: 50%;',
+      '  transform: translateY(-50%);',
+      '  display: inline-flex;',
+      '  align-items: center;',
+      '  justify-content: center;',
+      '  width: 20px;',
+      '  height: 20px;',
+      '  padding: 0;',
+      '  border: none;',
+      '  border-radius: 50%;',
+      '  background: transparent;',
+      '  color: var(--dsw-alias-label-tertiary, inherit);',
+      '  cursor: pointer;',
+      '}',
+      '.dpp-ov-clear:hover { color: var(--dsw-alias-label-primary, inherit); }',
+      '.dpp-ov-clear svg { width: 12px; height: 12px; }',
+      // v1.11.0: the currently-open panel — accent bar + tinted row (the dot
+      // stays for the narrow/icon cases).
+      '.dpp-ov-item.dpp-ov-active {',
+      '  background: var(--dsw-alias-interactive-bg-hover, rgba(127,127,127,.12));',
+      '  box-shadow: inset 2px 0 0 var(--dsw-alias-brand-primary, #4d6bfe);',
+      '}',
+      // v1.11.0: the row under a touch drag-into-group gesture.
+      '.dpp-ov-item.dpp-ov-dragging { opacity: .55; }',
       '.dpp-row .dpp-icon {',
       '  flex: none;',
       '  display: inline-flex;',

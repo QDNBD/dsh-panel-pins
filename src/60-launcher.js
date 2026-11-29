@@ -47,15 +47,22 @@
     // stroke-icon set used across the overlay and palette.
     const ICON_FEEDBACK =
       'M4.5 5.5h11a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H9l-3.4 3v-3h-1.1a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1zM7 9h6M7 11.4h4'
+    // X in a box-free stroke (v1.11.0): clear the overlay search box.
+    const ICON_CLEAR = 'M6 6l8 8M14 6l-8 8'
 
     // ---------------------------------------------------------------- launcher
 
     let overlay = null
     let overlayCleanup = null
+    // v1.11.0: the launcher ref the current overlay was opened with — the
+    // touch drag-into-group path (92-drag) needs it to rebuild the menu
+    // after a commit, and it has no other way to reach the ref.
+    let overlayLauncherRef = null
 
     function closeOverlay() {
       if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay)
       overlay = null
+      overlayLauncherRef = null
       if (overlayCleanup) {
         try {
           overlayCleanup()
@@ -82,8 +89,22 @@
     function letterBadge(label) {
       const span = document.createElement('span')
       span.className = 'dpp-ov-letter'
-      const first = String(label || '').trim().charAt(0)
+      const text = String(label || '')
+      const first = text.trim().charAt(0)
       span.textContent = (first || '?').toUpperCase()
+      // v1.11.0: hue from a stable hash of the FULL label — same name, same
+      // color, every open; different names spread across the wheel. Mid
+      // saturation/lightness reads on both host themes; alpha background
+      // keeps the badge soft next to real SVG icons.
+      let hash = 0
+      for (let i = 0; i < text.length; i++) hash = (hash * 31 + text.charCodeAt(i)) >>> 0
+      const hue = hash % 360
+      try {
+        span.style.background = 'hsla(' + hue + ', 65%, 52%, .16)'
+        span.style.color = 'hsl(' + hue + ', 52%, 50%)'
+      } catch (error) {
+        /* inline style is cosmetic */
+      }
       return span
     }
 

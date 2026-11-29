@@ -566,6 +566,36 @@
     // ---------------------------------------------------------- recent queue
 
     /** MRU queue of recently opened panel labels (C1, v0.13.0). */
+    /** v1.11.0: the cap is user-tunable (0 = the Recent group is off); the
+     * stored value clamps to 0..MRU_CAP_MAX and falls back to the shipped
+     * RECENT_CAP when absent or unreadable. */
+    function readMruCap() {
+      try {
+        const raw = window.localStorage.getItem(MRU_CAP_KEY)
+        if (raw === null || raw === '') return RECENT_CAP
+        const n = Number(raw)
+        if (!Number.isFinite(n)) return RECENT_CAP
+        return Math.max(0, Math.min(MRU_CAP_MAX, Math.round(n)))
+      } catch (error) {
+        return RECENT_CAP
+      }
+    }
+
+    function writeMruCap(n) {
+      try {
+        const v = Number(n)
+        const cap = Number.isFinite(v) ? Math.max(0, Math.min(MRU_CAP_MAX, Math.round(v))) : RECENT_CAP
+        window.localStorage.setItem(MRU_CAP_KEY, String(cap))
+        try {
+          window.dispatchEvent(new CustomEvent('dpp:store-changed', { detail: { key: 'mru-cap' } }))
+        } catch (error) {
+          /* listener optional */
+        }
+      } catch (error) {
+        /* storage unavailable */
+      }
+    }
+
     function readRecent() {
       try {
         const parsed = JSON.parse(window.localStorage.getItem(RECENT_KEY) || '[]')
@@ -577,7 +607,7 @@
           seen[item] = true
           out.push(item)
         }
-        return out.slice(0, RECENT_CAP)
+        return out.slice(0, readMruCap())
       } catch (error) {
         /* fall through */
       }
@@ -586,7 +616,7 @@
 
     function writeRecent(arr) {
       try {
-        window.localStorage.setItem(RECENT_KEY, JSON.stringify(arr.slice(0, RECENT_CAP)))
+        window.localStorage.setItem(RECENT_KEY, JSON.stringify(arr.slice(0, readMruCap())))
       } catch (error) {
         /* session-only */
       }

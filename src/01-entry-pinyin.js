@@ -176,6 +176,10 @@ window.__ModuleLoader__.load({
     // label that no longer resolves to an entry is simply skipped at render.
     const RECENT_KEY = 'dsh-panel-pins:recent-panels'
     const RECENT_CAP = 5
+    // v1.11.0: user-tunable MRU cap (0 = the Recent group is off). Defaults
+    // to the v0.13.0 shipped value, so existing installs see no change.
+    const MRU_CAP_KEY = 'dsh-panel-pins:mru-cap'
+    const MRU_CAP_MAX = 9
 
     // Display-layer overrides (v1.1.0): user-defined display names and
     // hidden rows. Both are keyed by the ORIGINAL label (the stable handle
@@ -225,6 +229,12 @@ window.__ModuleLoader__.load({
     // group (it still appears in Recent).
     const CUSTOM_GROUPS_KEY = 'dsh-panel-pins:custom-groups'
 
+    // Right-tab management (v1.10.0): user-hidden right-sidebar tab kinds
+    // and kind→display-name renames. Both keyed by the host's `kind` — the
+    // stable handle openTab() takes — so no label/id mapping is needed.
+    const RIGHT_TAB_HIDDEN_KEY = 'dsh-panel-pins:right-tabs-hidden'
+    const RIGHT_TAB_RENAMES_KEY = 'dsh-panel-pins:right-tabs-renames'
+
     // Granular compact-footer sub-toggles (each rule group gated on its own
     // html class AND the master dpp-tidy class).
     const TIDY_QR_KEY = 'dsh-panel-pins:tidy-qr'
@@ -247,10 +257,10 @@ window.__ModuleLoader__.load({
     // verified-good baseline; v1.4.7's gated rewrite of EXTRA_CSS introduced
     // a duplicated selector line that truncated the whole stylesheet).
     const RC5_CLASS = 'dpp-rc5'
-    const BUILD = 'b102'
+    const BUILD = 'b104'
     // Keep in sync with package.json — shown on the Settings page so an
     // installed build can be identified at a glance (verify-install aid).
-    const VERSION = '1.9.1'
+    const VERSION = '1.11.0'
     // v1.3.3: feedback channels. Channel A is this repo's issue tracker
     // (pre-filled title/body via URL params). Channel B is the PLUGIN OWNER's
     // own Feishu form — submissions land in a base the author actually reads
@@ -352,6 +362,10 @@ window.__ModuleLoader__.load({
       groupPanels: zh ? '全局面板' : 'Global panels',
       groupMain: zh ? '主面板' : 'Main panels',
       groupRight: zh ? '右栏标签页' : 'Right sidebar',
+      rtHide: zh ? '从启动器隐藏' : 'Hide from launcher',
+      rtHiddenToast: zh ? '已隐藏，可在「已隐藏」组恢复' : 'Hidden — restore it from the Hidden group',
+      rtRestoredToast: zh ? '已恢复「NAME」' : 'Restored "NAME"',
+      rtRenameNeedName: zh ? '名称不能为空' : 'The name cannot be empty',
       groupFamily: zh ? '插件入口' : 'Plugin entries',
       setTitle: zh ? '面板收纳' : 'Panel Pins',
       setIntro: zh
@@ -411,6 +425,8 @@ window.__ModuleLoader__.load({
         : 'Clears unpinned/top-pin/whitelist data. Cannot be undone.',
       setResetDone: zh ? '已恢复默认' : 'Reset done',
       searchPh: zh ? '搜索面板或插件…（支持拼音 mbsn / mianban）' : 'Search panels & plugins… (pinyin: mbsn / mianban)',
+      searchClear: zh ? '清空搜索' : 'Clear search',
+      setMruCap: zh ? '最近使用条数' : 'Recent items cap',
       searchEmpty: zh ? '没有匹配项' : 'No matches',
       ovMenu: zh ? '面板菜单' : 'Panels menu',
       ovPalette: zh ? '命令面板' : 'Command palette',
@@ -512,6 +528,8 @@ window.__ModuleLoader__.load({
       cgDeleteTitle: zh ? '再次点击确认删除' : 'Click again to confirm deletion',
       cgAddPanel: zh ? '＋面板' : '+ panel',
       cgRemovePanel: zh ? '移出' : 'Remove',
+      cgDropAdded: zh ? '已加入「NAME」' : 'Added to "NAME"',
+      cgDropRemoved: zh ? '已移出分组' : 'Removed from groups',
       cgEmpty: zh ? '还没有分组' : 'No groups yet',
       cgPickTitle: zh ? '选择要加入的面板：' : 'Pick panels to add:',
       cgSaved: zh ? '分组已保存' : 'Groups saved',

@@ -1,3 +1,134 @@
+    /**
+     * v1.10.0: floating rename editor for a right-sidebar tab row. Reuses
+     * the sidebar rename float's CSS (.dpp-rename-float) but lives outside
+     * the sidebar rename machinery: it is keyed by the host's `kind` (the
+     * stable handle openTab() takes) and writes the dedicated rename store.
+     * Empty value resets to the host title (the prompt promises that).
+     */
+    function beginRightTabRename(itemEl, kind, current, launcherRef) {
+      try {
+        const prev = document.querySelector('.dpp-rename-float[data-dpp-rt="1"]')
+        if (prev && prev.parentNode) prev.parentNode.removeChild(prev)
+        const wrap = document.createElement('div')
+        wrap.className = 'dpp-rename-float'
+        wrap.setAttribute('data-dpp-rt', '1')
+        const editor = document.createElement('input')
+        editor.type = 'text'
+        editor.className = 'dpp-row-rename'
+        editor.value = String(current || '')
+        editor.setAttribute('aria-label', LABEL.renamePrompt)
+        editor.setAttribute('spellcheck', 'false')
+        wrap.appendChild(editor)
+        document.body.appendChild(wrap)
+        let done = false
+        function dispose(commit) {
+          if (done) return
+          done = true
+          try {
+            document.removeEventListener('pointerdown', onDown, true)
+          } catch (error) {
+            /* ignore */
+          }
+          const value = editor.value.trim()
+          try {
+            if (wrap.parentNode) wrap.parentNode.removeChild(wrap)
+          } catch (error) {
+            /* ignore */
+          }
+          if (!commit) return
+          const map = readRightTabRenames()
+          if (value && value !== current) map[kind] = value
+          else delete map[kind]
+          writeRightTabRenames(map)
+          refreshAll()
+          openOverlay(launcherRef)
+        }
+        function onDown(event) {
+          if (wrap.contains(event.target)) return
+          dispose(true)
+        }
+        document.addEventListener('pointerdown', onDown, true)
+        editor.addEventListener('keydown', function (event) {
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            event.stopPropagation()
+            dispose(true)
+          } else if (event.key === 'Escape') {
+            event.preventDefault()
+            event.stopPropagation()
+            dispose(false)
+          }
+        })
+        try {
+          const r = itemEl.getBoundingClientRect()
+          wrap.style.left = Math.round(r.left) + 'px'
+          wrap.style.top = Math.round(r.bottom + 4) + 'px'
+          wrap.style.minWidth = Math.max(200, Math.round(r.width)) + 'px'
+        } catch (error) {
+          /* layout not ready — the float still works, just unpositioned */
+        }
+        try {
+          editor.focus()
+          editor.select()
+        } catch (error) {
+          /* focus can fail */
+        }
+      } catch (error) {
+        /* rename is optional sugar — never throw into the caller */
+      }
+    }
+
+    /**
+     * v1.10.0: commit a drag-onto-group-head drop from the launcher menu.
+     * targetKey 'panel' removes the label from EVERY custom group (back to
+     * the global list); 'cg:<gid>' files it into that group, leaving any
+     * other group it was in. Writes the custom-groups store, then rebuilds
+     * the menu so the row lands in its new group immediately.
+     */
+    function commitOverlayGroupDrop(label, targetKey, launcherRef) {
+      try {
+        const groups = readCustomGroups()
+        let changed = false
+        if (targetKey === 'panel') {
+          Object.keys(groups).forEach(function (gid) {
+            const g = groups[gid]
+            if (g && Array.isArray(g.labels) && g.labels.indexOf(label) !== -1) {
+              g.labels = g.labels.filter(function (l) { return l !== label })
+              changed = true
+            }
+          })
+          if (!changed) return
+          writeCustomGroups(groups)
+          showToast(LABEL.cgDropRemoved)
+          refreshAll()
+          openOverlay(launcherRef)
+          return
+        }
+        const gid = String(targetKey).slice(3)
+        const g = groups[gid]
+        if (!g || !Array.isArray(g.labels)) return
+        Object.keys(groups).forEach(function (id2) {
+          if (id2 === gid) return
+          const gg = groups[id2]
+          if (gg && Array.isArray(gg.labels) && gg.labels.indexOf(label) !== -1) {
+            gg.labels = gg.labels.filter(function (l) { return l !== label })
+            changed = true
+          }
+        })
+        if (g.labels.indexOf(label) === -1) {
+          g.labels.push(label)
+          changed = true
+        }
+        if (!changed) return
+        writeCustomGroups(groups)
+        showToast(LABEL.cgDropAdded.replace('NAME', g.name || gid))
+        refreshAll()
+        openOverlay(launcherRef)
+      } catch (error) {
+        /* grouping is optional sugar — never throw into the caller */
+      }
+    }
+
     /** Build the floating menu that lists every panel and plugin entry. */
     function openOverlay(launcher) {
       closeOverlay()
@@ -30,7 +161,14 @@
       // v1.6.0: the host's right-sidebar tab types. Enumerated here (before
       // the empty-menu guard) so a session whose ONLY reachable surfaces are
       // right-sidebar tabs still gets a menu.
-      const rightTabs = rightSidebarAvailable() ? readRightSidebarTabs() : []
+      // v1.10.0: user-hidden kinds leave the group (restorable from the
+      // hidden group below); renames apply at render time.
+      const rightTabsAll = rightSidebarAvailable() ? readRightSidebarTabs() : []
+      const rtHiddenKinds = readRightTabHidden()
+      const rtRenameMap = readRightTabRenames()
+      const rightTabs = rightTabsAll.filter(function (entry) {
+        return rtHiddenKinds.indexOf(entry.kind) === -1
+      })
       if (allPanels.length === 0 && famRows.length === 0 && rightTabs.length === 0 && !paletteMode && bridgeSettings.entries.size === 0) return
 
       const box = document.createElement('div')
@@ -209,6 +347,7 @@
             const dot = document.createElement('span')
             dot.className = 'dpp-ov-dot'
             item.appendChild(dot)
+            item.classList.add('dpp-ov-active')
           }
 
           item.addEventListener('click', function () {
@@ -277,7 +416,11 @@
       Object.keys(cgRows).forEach(function (gid) {
         cgRowCount += cgRows[gid].length
       })
-      if (globalPanels.length > 0 || (cgRowCount === 0 && paletteMode === false)) {
+      // v1.11.0: with custom groups present, the global head is ALWAYS
+      // rendered — even when every panel lives in a group — because it is
+      // the drop target that un-groups a row (drag back onto it).
+      const hasCustomGroups = Object.keys(readCustomGroups()).length > 0
+      if (globalPanels.length > 0 || hasCustomGroups || (cgRowCount === 0 && paletteMode === false)) {
         makeGroupHead(body, 'panel', LABEL.groupPanels, globalPanels.length > 0 ? String(globalPanels.length) : '')
       }
 
@@ -309,6 +452,7 @@
           const dot = document.createElement('span')
           dot.className = 'dpp-ov-dot'
           item.appendChild(dot)
+          item.classList.add('dpp-ov-active')
         }
 
         // Hover actions: pin/unpin + to-top (desktop pointer only; CSS shows
@@ -393,6 +537,12 @@
       if (rightTabs.length > 0) {
         makeGroupHead(body, 'right', LABEL.groupRight, String(rightTabs.length))
         rightTabs.forEach(function (entry) {
+          // v1.10.0: display rename (kind-keyed) — the display name is what
+          // renders AND what search matches, so pinyin finds the rename too.
+          const dn =
+            typeof rtRenameMap[entry.kind] === 'string' && rtRenameMap[entry.kind].trim()
+              ? rtRenameMap[entry.kind].trim()
+              : entry.label
           const item = document.createElement('button')
           item.type = 'button'
           item.className = 'dpp-ov-item'
@@ -404,15 +554,46 @@
           item.appendChild(ico)
           const lbl = document.createElement('span')
           lbl.className = 'dpp-ov-lbl'
-          lbl.textContent = entry.label
+          lbl.textContent = dn
           item.appendChild(lbl)
+          // v1.10.0 hover actions: hide from the launcher + rename. Right
+          // tabs are not sidebar rows, so pin/top make no sense here — the
+          // management surface is exactly these two.
+          const acts = document.createElement('span')
+          acts.className = 'dpp-ov-acts'
+          const hideBtn = document.createElement('button')
+          hideBtn.type = 'button'
+          hideBtn.className = 'dpp-ov-act'
+          hideBtn.appendChild(iconSvgPath(ICON_EYE_OFF, 14))
+          hideBtn.title = LABEL.rtHide
+          hideBtn.setAttribute('aria-label', hideBtn.title)
+          hideBtn.addEventListener('click', function (event) {
+            event.stopPropagation()
+            writeRightTabHidden(rtHiddenKinds.concat([entry.kind]))
+            showToast(LABEL.rtHiddenToast)
+            refreshAll()
+            openOverlay(launcher)
+          })
+          acts.appendChild(hideBtn)
+          const renBtn = document.createElement('button')
+          renBtn.type = 'button'
+          renBtn.className = 'dpp-ov-act'
+          renBtn.appendChild(iconSvgPath(ICON_EDIT, 14))
+          renBtn.title = LABEL.ctxRename
+          renBtn.setAttribute('aria-label', renBtn.title)
+          renBtn.addEventListener('click', function (event) {
+            event.stopPropagation()
+            beginRightTabRename(item, entry.kind, dn, launcher)
+          })
+          acts.appendChild(renBtn)
+          item.appendChild(acts)
           item.addEventListener('click', function () {
             closeOverlay()
             if (openRightSidebarTab(entry.kind)) return
             showToast(zh ? '这个标签页已不可用' : 'That tab is no longer available')
           })
           body.appendChild(item)
-          menuItems.push({ el: item, text: entry.label, group: 'right' })
+          menuItems.push({ el: item, text: dn, group: 'right' })
         })
       }
 
@@ -420,7 +601,14 @@
       const groups = readCustomGroups()
       Object.keys(groups).forEach(function (gid) {
         const rows = cgRows[gid]
-        if (!rows || rows.length === 0) return // empty groups stay hidden
+        if (!rows || rows.length === 0) {
+          // v1.11.0: with custom groups present, an EMPTY group still renders
+          // its head — the head is the drag-into-group target for its FIRST
+          // member (otherwise only Settings could populate it). Without any
+          // custom groups the old "empty groups stay hidden" convention holds.
+          if (hasCustomGroups) makeGroupHead(body, 'cg:' + gid, groups[gid].name || gid, '')
+          return
+        }
         makeGroupHead(body, 'cg:' + gid, groups[gid].name || gid, String(rows.length))
         rows.forEach(function (pair) {
           const item = buildPanelItem(pair.entry, pair.label)
@@ -506,6 +694,7 @@
             const dot = document.createElement('span')
             dot.className = 'dpp-ov-dot'
             item.appendChild(dot)
+            item.classList.add('dpp-ov-active')
           }
 
           item.addEventListener('click', function () {
@@ -523,8 +712,14 @@
       // this group (alongside the Settings card) is the always-reachable
       // way back. Click = restore (writes + toast + refreshAll).
       const hiddenEntries = readHiddenEntries()
-      if (hiddenEntries.length > 0) {
-        makeGroupHead(body, 'hidden', LABEL.groupHidden, String(hiddenEntries.length))
+      // v1.10.0: hidden right-sidebar tabs restore from the same group.
+      if (hiddenEntries.length > 0 || rtHiddenKinds.length > 0) {
+        makeGroupHead(
+          body,
+          'hidden',
+          LABEL.groupHidden,
+          String(hiddenEntries.length + rtHiddenKinds.length),
+        )
         const hidMap = readLabelIdMap()
         hiddenEntries.forEach(function (entry) {
           const label = resolveEntryLabel(entry, hidMap) || entry.label
@@ -553,6 +748,105 @@
           body.appendChild(item)
           menuItems.push({ el: item, text: label, group: 'hidden' })
         })
+        // v1.10.0: hidden right-sidebar tab kinds — click restores the kind
+        // to the right-sidebar group. Display falls back to the rename, then
+        // the title the registry still reports, then the kind itself (the
+        // registry may be unreachable right now).
+        rtHiddenKinds.forEach(function (kind) {
+          const live = rightTabsAll.filter(function (e) { return e.kind === kind })[0]
+          const label =
+            typeof rtRenameMap[kind] === 'string' && rtRenameMap[kind].trim()
+              ? rtRenameMap[kind].trim()
+              : (live && live.label) || kind
+          const item = document.createElement('button')
+          item.type = 'button'
+          item.className = 'dpp-ov-item dpp-ov-unpinned'
+          item.setAttribute('role', 'option')
+          item.setAttribute('aria-selected', 'false')
+          const ico = document.createElement('span')
+          ico.className = 'dpp-ov-ico'
+          ico.appendChild(letterBadge(label))
+          item.appendChild(ico)
+          const lbl = document.createElement('span')
+          lbl.className = 'dpp-ov-lbl'
+          lbl.textContent = label
+          item.appendChild(lbl)
+          item.addEventListener('click', function () {
+            closeOverlay()
+            writeRightTabHidden(readRightTabHidden().filter(function (k) { return k !== kind }))
+            showToast(LABEL.rtRestoredToast.replace('NAME', label))
+            refreshAll()
+          })
+          body.appendChild(item)
+          menuItems.push({ el: item, text: label, group: 'hidden' })
+        })
+      }
+
+      // v1.10.0: drag a panel row onto a custom-group head to file it into
+      // that group (or move it between groups); onto the GLOBAL group head
+      // to remove it from every group. Mouse HTML5 DnD only — the touch
+      // long-press path belongs to the sidebar rows and is excluded from
+      // the overlay in 92-drag. Items are plugin-owned buttons rebuilt on
+      // every open, so per-element listeners suffice (no delegation, no
+      // orphaning by host re-renders).
+      let ovDragLabel = null
+      function clearDropHints() {
+        for (const el of body.children) {
+          if (el.classList && el.classList.contains('dpp-drop-hint')) {
+            el.classList.remove('dpp-drop-hint')
+          }
+        }
+      }
+      if (hasCustomGroups) {
+        for (const mi of menuItems) {
+          const g = mi.group || ''
+          if (g !== 'panel' && g.indexOf('cg:') !== 0) continue
+          mi.el.setAttribute('draggable', 'true')
+          // v1.11.0: stamps for the touch path (92-drag) — the group key and
+          // the RAW label (custom groups store raw labels; the DOM shows the
+          // display name and may carry <mark> fragments mid-search).
+          mi.el.setAttribute('data-dpp-draggable', g)
+          mi.el.setAttribute('data-dpp-label', mi.text)
+          mi.el.addEventListener('dragstart', function (event) {
+            ovDragLabel = mi.text
+            try {
+              event.dataTransfer.setData('text/plain', mi.text)
+              event.dataTransfer.effectAllowed = 'move'
+            } catch (error) {
+              /* synthetic events without a dataTransfer */
+            }
+          })
+          mi.el.addEventListener('dragend', function () {
+            ovDragLabel = null
+            clearDropHints()
+          })
+        }
+        for (const el of body.children) {
+          if (!el.classList || !el.classList.contains('dpp-ov-ghead')) continue
+          const gk = el.getAttribute('data-dpp-group') || ''
+          if (gk !== 'panel' && gk.indexOf('cg:') !== 0) continue
+          el.addEventListener('dragover', function (event) {
+            if (!ovDragLabel) return
+            event.preventDefault()
+            try {
+              event.dataTransfer.dropEffect = 'move'
+            } catch (error) {
+              /* ignore */
+            }
+            el.classList.add('dpp-drop-hint')
+          })
+          el.addEventListener('dragleave', function () {
+            el.classList.remove('dpp-drop-hint')
+          })
+          el.addEventListener('drop', function (event) {
+            event.preventDefault()
+            el.classList.remove('dpp-drop-hint')
+            const label = ovDragLabel
+            ovDragLabel = null
+            if (!label) return
+            commitOverlayGroupDrop(label, gk, launcher)
+          })
+        }
       }
 
       // Filter + keyboard navigation. The search input sits ABOVE the
@@ -573,7 +867,39 @@
       search.setAttribute('aria-controls', 'dpp-ov-list')
       search.setAttribute('autocomplete', 'off')
       search.setAttribute('spellcheck', 'false')
-      box.insertBefore(search, body)
+      // v1.11.0: one-tap clear. The input keeps every behavior (filtering,
+      // keyboard nav, name mode); the button just sits in the padding and
+      // appears only while there is something to clear.
+      const searchWrap = document.createElement('div')
+      searchWrap.className = 'dpp-ov-searchwrap'
+      searchWrap.appendChild(search)
+      const clearBtn = document.createElement('button')
+      clearBtn.type = 'button'
+      clearBtn.className = 'dpp-ov-clear'
+      clearBtn.setAttribute('aria-label', LABEL.searchClear)
+      clearBtn.title = LABEL.searchClear
+      clearBtn.appendChild(iconSvgPath(ICON_CLEAR, 12))
+      clearBtn.addEventListener('click', function (event) {
+        event.stopPropagation()
+        search.value = ''
+        applyFilter()
+        try {
+          search.focus()
+        } catch (error) {
+          /* ignore */
+        }
+      })
+      searchWrap.appendChild(clearBtn)
+      function syncSearchClear() {
+        try {
+          clearBtn.style.display = search.value ? '' : 'none'
+        } catch (error) {
+          /* ignore */
+        }
+      }
+      search.addEventListener('input', syncSearchClear)
+      syncSearchClear()
+      box.insertBefore(searchWrap, body)
 
       const empty = document.createElement('div')
       empty.className = 'dpp-ov-empty'
@@ -695,6 +1021,7 @@
         })
       }
       function applyFilter() {
+        syncSearchClear() // programmatic value resets must hide the button too
         const q = search.value.trim().toLowerCase()
         const heads = []
         for (const el of body.children) {
@@ -742,7 +1069,15 @@
             }
             const folded = h.classList.contains('dpp-ov-ghead') &&
               h.getAttribute('aria-expanded') === 'false'
-            h.style.display = any && !folded ? '' : 'none'
+            let show = any && !folded
+            // v1.11.0: the panel head and custom-group heads are DRAG TARGETS
+            // while custom groups exist — an empty one must stay visible
+            // (that is the whole point of rendering it), fold memory aside.
+            if (!show && hasCustomGroups) {
+              const gk = h.getAttribute('data-dpp-group') || ''
+              if (gk === 'panel' || gk.indexOf('cg:') === 0) show = !folded
+            }
+            h.style.display = show ? '' : 'none'
           })
         }
         empty.style.display = visibleCount === 0 ? '' : 'none'
@@ -943,14 +1278,37 @@
         // without a written hint.
         const hint = document.createElement('div')
         hint.className = 'dpp-ov-hint'
+        const dragHint = hasCustomGroups
+          ? zh
+            ? ' · 拖到分组标题可入组'
+            : ' · drag a row onto a group head to file it'
+          : ''
         hint.textContent = zh
-          ? '输入即搜 · Enter 打开 · Esc 关闭 · Alt+数字直达 · Ctrl+K 快速命令 · 按住侧栏行可拖动排序'
-          : 'Type to search · Enter opens · Esc closes · Alt+N jumps · Ctrl+K quick commands · drag sidebar rows to reorder'
+          ? '输入即搜 · Enter 打开 · Esc 关闭 · Alt+数字直达 · Ctrl+K 快速命令 · 按住侧栏行可拖动排序' + dragHint
+          : 'Type to search · Enter opens · Esc closes · Alt+N jumps · Ctrl+K quick commands · drag sidebar rows to reorder' + dragHint
+        box.appendChild(hint)
+      }
+
+      // v1.10.0: the palette finally carries the same muted hint line the
+      // launcher menu has had since v1.2.1 — the keyboard surface (and the
+      // drag-into-group gesture) is invisible without a written hint.
+      if (paletteMode) {
+        const hint = document.createElement('div')
+        hint.className = 'dpp-ov-hint'
+        const dragHint = hasCustomGroups
+          ? zh
+            ? ' · 拖到分组标题可入组'
+            : ' · drag a row onto a group head to file it'
+          : ''
+        hint.textContent = (zh
+          ? '输入即搜 · Enter 打开 · Esc 关闭 · Alt+数字直达'
+          : 'Type to search · Enter opens · Esc closes · Alt+N jumps') + dragHint
         box.appendChild(hint)
       }
 
       document.body.appendChild(box)
       overlay = box
+      overlayLauncherRef = launcher
       positionOverlay(launcher)
 
       const onDown = function (event) {

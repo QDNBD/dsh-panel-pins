@@ -16,6 +16,7 @@
       const [footMax, setFootMax] = React.useState(readFootMax())
       const [overlayMax, setOverlayMax] = React.useState(readOverlayMax())
       const [qrSize, setQrSize] = React.useState(readQrSize())
+      const [mruCap, setMruCap] = React.useState(readMruCap())
       const [whitelist, setWhitelist] = React.useState(readWhitelist())
       const [available] = React.useState(readAvailableEntries())
       const [panelList, setPanelList] = React.useState(readPanelList())
@@ -83,6 +84,7 @@
             if (key === 'hidden') setHiddenRows(readHiddenRows())
             else if (key === 'renames') setRenames(readRenames())
             else if (key === 'row-order') setRowOrder(readRowOrder())
+            else if (key === 'mru-cap') setMruCap(readMruCap())
           } catch (error) {
             /* React guard */
           }
@@ -176,6 +178,12 @@
         writeQrSize(v)
         applyConfig()
         setQrSize(v)
+      }
+      // v1.11.0: recent-items cap (0 = the Recent group is off). No apply*
+      // pass needed — the overlay reads the store fresh on every open.
+      function changeMruCap(v) {
+        writeMruCap(v)
+        setMruCap(readMruCap())
       }
       function toggleWhitelistEntry(label, id) {
         // Store the ID when known (stable across UI-language switches); fall
@@ -391,6 +399,7 @@
         writeFootMax(FOOT_MAX_DEFAULT)
         writeOverlayMax(OVERLAY_MAX_DEFAULT)
         writeQrSize(QR_SIZE_DEFAULT)
+        writeMruCap(RECENT_CAP)
         applyFold()
         ensureLauncher()
         applyFamily()
@@ -408,6 +417,7 @@
         setFootMax(FOOT_MAX_DEFAULT)
         setOverlayMax(OVERLAY_MAX_DEFAULT)
         setQrSize(QR_SIZE_DEFAULT)
+        setMruCap(RECENT_CAP)
       }
 
       function clearData() {
@@ -464,6 +474,7 @@
         setFootMax(readFootMax())
         setOverlayMax(readOverlayMax())
         setQrSize(readQrSize())
+        setMruCap(readMruCap())
         setWhitelist(readWhitelist())
         setPanelList(readPanelList())
         // v1.2.2: row-order card follows imports and drag edits too.
@@ -619,6 +630,13 @@
             max: 256,
             onChange: changeQrSize,
             unit: 'px',
+          }),
+          h(SettingsSliderRow, {
+            label: LABEL.setMruCap,
+            value: mruCap,
+            min: 0,
+            max: MRU_CAP_MAX, // keep in sync with readMruCap/writeMruCap clamp (0–9)
+            onChange: changeMruCap,
           }),
         ),
         h(

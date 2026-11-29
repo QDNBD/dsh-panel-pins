@@ -130,6 +130,8 @@ A first-class sidebar row (pixel-aligned with host rows) opens a grouped menu wh
 - **`Alt+1..9`** — jump to the Nth *visible* item (folded or filtered ones are skipped). After a search, `Alt+1` is the best hit.
 - **Fold memory** — per-group folding survives re-opens and restarts.
 - **Hover actions** — pin / unpin / to-top on any row.
+- **Drag into groups (v1.10/v1.11)** — drag a panel row onto a custom-group head to file it in (or move it between groups); drop it on the Global-panels head to remove it from every group; the first member of an EMPTY group can be dragged in directly, and touch long-press (500ms) drags too. Mouse uses HTML5 DnD.
+- **Right-tab management (v1.10)** — hide / rename rows in the Right-sidebar group; hidden tabs come back from the Hidden group, renames are display-only (kind-keyed, search matches the new name).
 
 ### 2. The `Ctrl+K` palette
 
@@ -245,6 +247,8 @@ All state lives under the `dsh-panel-pins:` prefix in `localStorage` and survive
 | `display-renames` | Display-name overrides (v2 id-first entries) |
 | `layout-presets` / `active-preset` | Named presets and the last applied one |
 | `custom-groups` | User-defined panel groups |
+| `right-tabs-hidden` / `right-tabs-renames` | Hidden right-sidebar tab kinds and kind→display-name overrides (v1.10) |
+| `mru-cap` | Recent-items cap (0–9, default 5, 0 = group off, v1.11) |
 | `recent-panels` | MRU, cap 5 |
 | `bridge` | Settings-page bridging switch and state |
 
@@ -288,6 +292,8 @@ Client code lives as modules under `src/` (numeric filename prefixes define the 
 
 Actively maintained, usually one version every 1–3 days. Recent:
 
+- **1.11.0** — gesture closure + launcher polish: **touch drag-into-group** — a 500ms long-press on a menu row engages the drag; drop it on a group head to file it (an armed release without movement never opens the panel); **both drag dead zones fixed** — with custom groups present, an empty group renders its head (drag the first member straight in) and the Global-panels head stays visible (drag back onto it to un-group); **sticky group heads** keep the group name pinned on long lists; **hue-tinted letter badges** (same name, same color, both themes); **one-tap search clear** (the × appears once you type); **brand accent bar on the active panel row**; **tunable Recent cap** (Settings slider 0–9, default 5 unchanged, 0 = group off).
+- **1.10.0** — three management upgrades: **right-sidebar tabs are now manageable** — hide / rename hover actions on the Right-sidebar group, hidden tabs restore from the Hidden group, renames are display-only and searchable (kind-keyed, stable across UI languages); **drag-into-group in the launcher** — drag a menu row onto a custom-group head to file it (or move it), onto the Global head to un-group, with a brand-colored drop hint (mouse drag; empty groups still take their first member from Settings); **the `Ctrl+K` palette finally carries the muted key-hint line** the launcher menu has had since v1.2.1, and both hints document the drag-into-group gesture.
 - **1.9.0** — **slash-menu discoverability**: one new row in the host's own `/` command menu — "Open panel launcher". Users who never learned about `Ctrl+K` now see the entry the moment they type `/`; typing `/launch` ranks the row into view without scrolling, and clicking it opens OUR palette with full pinyin search (the host shell has no pinyin, so we contribute the entry only, never the whole catalog). Hosts without the command menu skip it silently.
 - **1.8.0** — two new capabilities: **touch drag at last** — press a sidebar row for 500ms to arm the drag (haptic tick), a blue insertion line marks the drop point live, release to commit; releasing a hold without moving opens the row context menu (hide/rename/pin all reachable), and an early swipe still hands off to scrolling. The mouse drag path is unchanged. **Collapsed-sidebar badge** — while the sidebar is collapsed, the expand button shows "N rows folded into the launcher"; nothing folded means no badge, and hosts without the slot skip it silently.
 - **1.7.1** — two polish items: the transient toast now consumes the host's own toast tokens (`--dsw-alias-toast-bg/-label`), so it looks exactly like the host's native toasts (dark surface, both palettes); the overlay menu gained proper accessibility semantics — the container moves from an invalid `role="menu"` to `dialog`, the list is a `listbox` with a stable id, rows are `option`s, the search input is a `combobox`, and the ↑↓ keyboard highlight is exposed to screen readers via `aria-activedescendant` (previously a screen reader had no idea which row was highlighted). No behaviour or visual change beyond the toast surface.

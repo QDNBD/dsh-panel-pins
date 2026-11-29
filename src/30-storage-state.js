@@ -799,6 +799,64 @@
       return assigned
     }
 
+    // ------------------------------------ right-tab management (v1.10.0)
+    // The host's right-sidebar tab types are keyed by `kind` — a stable,
+    // host-owned string (the same handle openTab() takes), so unlike the
+    // sidebar stores there is no label/id split here. Two stores:
+    // hidden kinds (excluded from the launcher's right-sidebar group, still
+    // restorable from the hidden group) and display renames (kind → text,
+    // display layer only — search and pinyin match the display name).
+    function readRightTabHidden() {
+      try {
+        const parsed = JSON.parse(window.localStorage.getItem(RIGHT_TAB_HIDDEN_KEY) || '[]')
+        if (Array.isArray(parsed)) {
+          return parsed.filter(function (x) { return typeof x === 'string' && x })
+        }
+      } catch (error) {
+        /* fall through */
+      }
+      return []
+    }
+
+    function writeRightTabHidden(arr) {
+      try {
+        const clean = (Array.isArray(arr) ? arr : []).filter(function (x) {
+          return typeof x === 'string' && x
+        })
+        window.localStorage.setItem(RIGHT_TAB_HIDDEN_KEY, JSON.stringify(clean))
+        try {
+          window.dispatchEvent(new CustomEvent('dpp:store-changed', { detail: { key: 'right-tabs-hidden' } }))
+        } catch (error) {
+          /* listener optional */
+        }
+      } catch (error) {
+        /* storage unavailable */
+      }
+    }
+
+    function readRightTabRenames() {
+      try {
+        const parsed = JSON.parse(window.localStorage.getItem(RIGHT_TAB_RENAMES_KEY) || '{}')
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed
+      } catch (error) {
+        /* fall through */
+      }
+      return {}
+    }
+
+    function writeRightTabRenames(obj) {
+      try {
+        window.localStorage.setItem(RIGHT_TAB_RENAMES_KEY, JSON.stringify(obj || {}))
+        try {
+          window.dispatchEvent(new CustomEvent('dpp:store-changed', { detail: { key: 'right-tabs-renames' } }))
+        } catch (error) {
+          /* listener optional */
+        }
+      } catch (error) {
+        /* storage unavailable */
+      }
+    }
+
 
     /**
      * Whether an entry is whitelisted. Entries are stored id-FIRST since

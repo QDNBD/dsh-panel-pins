@@ -201,6 +201,14 @@
             hideDropLine()
             return
           }
+          // v1.10.0: the overlay's own rows are plugin buttons that pass
+          // isRowButton — while the user drags INSIDE the launcher menu (the
+          // drag-into-group gesture) the sidebar must not light up its blue
+          // insertion line for them.
+          if (typeof overlay !== 'undefined' && overlay && overlay.contains(row)) {
+            hideDropLine()
+            return
+          }
           event.preventDefault()
           const r = row.getBoundingClientRect()
           const before = (event.clientY - r.top) < r.height / 2
@@ -275,6 +283,19 @@
       } catch (error) {
         /* ignore */
       }
+      try {
+        if (touchGesture.src && touchGesture.src.classList) touchGesture.src.classList.remove('dpp-ov-dragging')
+      } catch (error) {
+        /* ignore */
+      }
+      try {
+        if (typeof overlay !== 'undefined' && overlay) {
+          const hinted = overlay.querySelectorAll('.dpp-drop-hint')
+          for (const el of hinted) el.classList.remove('dpp-drop-hint')
+        }
+      } catch (error) {
+        /* ignore */
+      }
       hideDropLine()
       try {
         window.removeEventListener('touchmove', onTouchMove, { passive: false })
@@ -302,13 +323,78 @@
       touchGesture.dstBefore = before
     }
 
+    /**
+     * v1.11.0: find the group head under the finger while an OVERLAY drag
+     * is engaged. Only the global panel head and custom-group heads accept
+     * the drop (same rule as the mouse path); everything else clears the
+     * target. The head must belong to the live overlay — a stale node from
+     * a rebuilt menu never counts.
+     */
+    function updateOverlayDragPoint(x, y) {
+      const el = document.elementFromPoint(x, y)
+      const head = el && el.closest ? el.closest('.dpp-ov-ghead') : null
+      const gk = head ? (head.getAttribute('data-dpp-group') || '') : ''
+      let valid = gk === 'panel' || gk.indexOf('cg:') === 0
+      try {
+        if (valid && (!overlay || !overlay.contains(head))) valid = false
+      } catch (error) {
+        valid = false
+      }
+      try {
+        const hinted = overlay.querySelectorAll('.dpp-drop-hint')
+        for (const h of hinted) h.classList.remove('dpp-drop-hint')
+      } catch (error) {
+        /* ignore */
+      }
+      if (!valid) {
+        touchGesture.dstKey = null
+        return
+      }
+      head.classList.add('dpp-drop-hint')
+      touchGesture.dstKey = gk
+    }
+
     function onTouchStart(event) {
       try {
         if (touchGesture) endTouchGesture()
         if (!event.touches || event.touches.length !== 1) return
+        const t = event.touches[0]
+        // v1.11.0: inside OUR overlay only rows stamped data-dpp-draggable
+        // (panel / custom-group members) participate — a long-press arms the
+        // drag-into-group gesture. Everything else in the overlay (search
+        // box, group heads, footer rows) never arms any gesture, and an
+        // armed press can never reach the sidebar paths below (the overlay
+        // is not a sidebar surface — the v1.10.0 hard guard, now refined).
+        if (typeof overlay !== 'undefined' && overlay && overlay.contains(event.target)) {
+          const item = event.target.closest
+            ? event.target.closest('.dpp-ov-item[data-dpp-draggable]')
+            : null
+          if (!item) return
+          touchGesture = {
+            overlayDrag: true,
+            src: item,
+            startX: t.clientX,
+            startY: t.clientY,
+            armed: false,
+            dragging: false,
+            dstKey: null,
+            timer: setTimeout(function () {
+              if (!touchGesture) return
+              touchGesture.armed = true
+              try {
+                if (navigator.vibrate) navigator.vibrate(30)
+              } catch (error) {
+                /* no haptics */
+              }
+            }, TOUCH_HOLD_MS),
+          }
+          window.addEventListener('touchmove', onTouchMove, { passive: false })
+          window.addEventListener('touchend', onTouchEnd, { passive: false })
+          window.addEventListener('touchcancel', onTouchCancel, { passive: false })
+          return
+        }
         const src = panelRowFromEventTarget(event.target)
         if (!src) return
-        const t = event.touches[0]
         touchGesture = {
           src: src,
           startX: t.clientX,
@@ -357,9 +443,11 @@
         if (!touchGesture.dragging) {
           if (dist < TOUCH_DRAG_PX) return
           touchGesture.dragging = true
-          touchGesture.src.setAttribute('data-dpp-dragging', '1')
+          if (touchGesture.overlayDrag) touchGesture.src.classList.add('dpp-ov-dragging')
+          else touchGesture.src.setAttribute('data-dpp-dragging', '1')
         }
-        updateTouchDragPoint(t.clientX, t.clientY)
+        if (touchGesture.overlayDrag) updateOverlayDragPoint(t.clientX, t.clientY)
+        else updateTouchDragPoint(t.clientX, t.clientY)
       } catch (error) {
         /* ignore */
       }
@@ -369,6 +457,25 @@
       try {
         if (!touchGesture) return
         const t = event.changedTouches && event.changedTouches[0]
+        // v1.11.0: overlay drag-into-group — commit through the SAME path
+        // the mouse drop uses. An armed-but-not-moved release opens nothing
+        // (no overlay context menu exists) and only suppresses the click so
+        // the long-press never opens the panel by accident.
+        if (touchGesture.overlayDrag) {
+          const wasDragging = touchGesture.dragging
+          const dstKey = touchGesture.dstKey
+          const src = touchGesture.src
+          const armedNoMove = touchGesture.armed && !wasDragging
+          const label = src && src.getAttribute ? (src.getAttribute('data-dpp-label') || '') : ''
+          endTouchGesture()
+          if (wasDragging && dstKey && label) {
+            touchSuppressClickUntil = Date.now() + 400
+            commitOverlayGroupDrop(label, dstKey, overlayLauncherRef)
+            return
+          }
+          if (armedNoMove) touchSuppressClickUntil = Date.now() + 400
+          return
+        }
         if (touchGesture.dragging) {
           const dst = touchGesture.dst
           const before = touchGesture.dstBefore
