@@ -30,6 +30,8 @@
       const [wlShowAll, setWlShowAll] = React.useState(false)
       const [pinQuery, setPinQuery] = React.useState('')
       const [pinShowAll, setPinShowAll] = React.useState(false)
+      // v1.13.0 (b110): which empty management cards the user expanded.
+      const [openEmpty, setOpenEmpty] = React.useState({})
       // v1.0.0: layout presets + custom panel groups (own cards below).
       const [presets, setPresets] = React.useState(function () {
         try {
@@ -644,6 +646,49 @@
         )
       }
 
+      // v1.13.0 (b110): settings page IA — three sections with small heads.
+      function sectionHead(text) {
+        return h('h3', { className: 'dpp-set-h' }, text)
+      }
+      function cardHead(label, detail) {
+        return h(
+          'div',
+          { className: 'dpp-set-row' },
+          h(
+            'div',
+            { className: 'dpp-set-texts' },
+            h('div', { className: 'dpp-set-label' }, label),
+            detail ? h('div', { className: 'dpp-set-detail' }, detail) : null,
+          ),
+        )
+      }
+      // v1.13.0 (b110): management cards with nothing to manage collapse to a
+      // single slim row; the row expands on demand. Component state only —
+      // nothing is persisted, and any real content forces the full card.
+      function slimRow(key, title, emptyText) {
+        return h(
+          'div',
+          {
+            className: 'dpp-set-card dpp-set-slim',
+            role: 'button',
+            tabIndex: 0,
+            'aria-expanded': 'false',
+            onClick: function () {
+              setOpenEmpty(function (m) { const n = Object.assign({}, m); n[key] = true; return n })
+            },
+            onKeyDown: function (event) {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault()
+                setOpenEmpty(function (m) { const n = Object.assign({}, m); n[key] = true; return n })
+              }
+            },
+          },
+          h('div', { className: 'dpp-set-label' }, title),
+          h('span', { className: 'dpp-set-slim-note' }, emptyText),
+          h('span', { className: 'dpp-set-slim-more', 'aria-hidden': 'true' }, '▾'),
+        )
+      }
+
       // v1.12.0: the interface-skin segmented control. Radiogroup semantics;
       // the active option is written by aria-checked (same convention as the
       // wallpaper plugin's own segmented control).
@@ -731,6 +776,7 @@
         Object.assign({ className: 'dpp-set' }, dropHandlers),
         h('h2', { className: 'dpp-set-title' }, LABEL.setTitle),
         h('p', { className: 'dpp-set-intro' }, LABEL.setIntro),
+        sectionHead(LABEL.setSecUi),
         h(
           'div',
           { className: 'dpp-set-card' },
@@ -744,7 +790,7 @@
         h(
           'div',
           { className: 'dpp-set-card' },
-          h('div', { className: 'dpp-set-note' }, LABEL.setSubNote),
+          cardHead(LABEL.setSubTitle, LABEL.setSubNote),
           switchRow(LABEL.setSubQr, null, tidyQr, toggleTidyQr, 'dpp-set-subrow'),
           switchRow(LABEL.setSubBrand, null, tidyBrand, toggleTidyBrand, 'dpp-set-subrow'),
           switchRow(LABEL.setSubMeter, null, tidyMeter, toggleTidyMeter, 'dpp-set-subrow'),
@@ -752,6 +798,7 @@
         h(
           'div',
           { className: 'dpp-set-card' },
+          cardHead(LABEL.setSizeTitle),
           h(SettingsSliderRow, {
             label: LABEL.setPanelMax,
             value: panelMax,
@@ -792,6 +839,7 @@
             onChange: changeMruCap,
           }),
         ),
+        sectionHead(LABEL.setSecManage),
         h(
           'div',
           { className: 'dpp-set-card' },
@@ -828,8 +876,183 @@
                 )
               })(),
         ),
-        // v1.0.0: layout presets card.
         h(
+          'div',
+          { className: 'dpp-set-card' },
+          h(
+            'div',
+            { className: 'dpp-set-row' },
+            h(
+              'div',
+              { className: 'dpp-set-texts' },
+              h('div', { className: 'dpp-set-label' }, LABEL.setPinManage),
+              h('div', { className: 'dpp-set-detail' }, LABEL.setPinManageDetail),
+            ),
+          ),
+          panelList.length === 0
+            ? h('div', { className: 'dpp-set-empty' }, LABEL.setPinEmpty)
+            : (function () {
+                const filtered = filterRows(panelList, pinQuery)
+                const fold = foldRows(filtered, pinQuery, pinShowAll)
+                const head = listControls(panelList.length, filtered.length, fold, pinQuery, setPinQuery, pinShowAll, setPinShowAll)
+                if (filtered.length === 0) return head.concat([h('div', { className: 'dpp-set-empty' }, LABEL.setNoMatch)])
+                return head.concat(fold.rows.map(function (panel, idx) {
+                // Drag-to-reorder top pins (v0.10.0): drag a top-pinned row
+                // onto another top-pinned row to reorder TOP_KEY. HTML5 DnD,
+                // guarded — the pin manager must never throw into React.
+                const draggable = panel.top && panel.idKnown
+                return h(
+                  'div',
+                  {
+                    className: 'dpp-set-chip dpp-set-pinrow' + (draggable ? ' dpp-draggable' : '') + (fold.folded && idx === fold.rows.length - 1 ? ' dpp-set-fade' : ''),
+                    key: panel.id,
+                    draggable: draggable ? 'true' : 'false',
+                    'data-dpp-topid': draggable ? panel.id : undefined,
+                    title: draggable ? LABEL.setDragHint : undefined,
+                    onDragStart: draggable
+                      ? function (event) {
+                          try {
+                            event.dataTransfer.setData('text/plain', panel.id)
+                            event.dataTransfer.effectAllowed = 'move'
+                          } catch (error) {
+                            /* ignore */
+                          }
+                        }
+                      : undefined,
+                    onDragOver: draggable
+                      ? function (event) {
+                          try {
+                            event.preventDefault()
+                            event.dataTransfer.dropEffect = 'move'
+                          } catch (error) {
+                            /* ignore */
+                          }
+                        }
+                      : undefined,
+                    onDrop: draggable
+                      ? function (event) {
+                          try {
+                            event.preventDefault()
+                            event.currentTarget.classList.remove('dpp-droptarget')
+                            const srcId = event.dataTransfer.getData('text/plain')
+                            if (!srcId || srcId === panel.id) return
+                            reorderTopPins(srcId, panel.id)
+                          } catch (error) {
+                            /* ignore */
+                          }
+                        }
+                      : undefined,
+                    onDragEnter: draggable
+                      ? function (event) {
+                          try {
+                            event.preventDefault()
+                            event.currentTarget.classList.add('dpp-droptarget')
+                          } catch (error) {
+                            /* ignore */
+                          }
+                        }
+                      : undefined,
+                    onDragLeave: draggable
+                      ? function (event) {
+                          try {
+                            event.currentTarget.classList.remove('dpp-droptarget')
+                          } catch (error) {
+                            /* ignore */
+                          }
+                        }
+                      : undefined,
+                  },
+                  h(
+                    'span',
+                    { className: 'dpp-set-label' },
+                    panel.top ? panel.label + LABEL.topFlag : panel.label,
+                  ),
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'dpp-set-x',
+                      disabled: !panel.idKnown || !panel.pinned,
+                      title: !panel.idKnown
+                        ? LABEL.setPinNeedMenu
+                        : !panel.pinned
+                          ? LABEL.setTopNeedPin
+                          : undefined,
+                      onClick: function () {
+                        toggleTopPin(panel.id, panel.label)
+                      },
+                    },
+                    panel.top ? LABEL.setTopOff : LABEL.setTop,
+                  ),
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'dpp-set-x',
+                      disabled: !panel.idKnown,
+                      title: panel.idKnown ? undefined : LABEL.setPinNeedMenu,
+                      onClick: function () {
+                        togglePin(panel.id, panel.pinned)
+                      },
+                    },
+                    panel.pinned ? LABEL.setPinUnpin : LABEL.setPinRestore,
+                  ),
+                )
+                }))
+              })(),
+        topStats.stored > 0 && topStats.matched === 0
+          ? h('div', { className: 'dpp-set-empty' }, LABEL.setTopNoMatch)
+          : null,
+        ),
+
+        // v1.2.2: custom row order management — visible only while a custom
+        // order exists, so it never nags users who never reordered.
+        rowOrder.length > 0
+          ? h(
+              'div',
+              { className: 'dpp-set-card' },
+              h(
+                'div',
+                { className: 'dpp-set-row' },
+                h(
+                  'div',
+                  { className: 'dpp-set-texts' },
+                  h('div', { className: 'dpp-set-label' }, LABEL.rowOrderTitle),
+                  h(
+                    'div',
+                    { className: 'dpp-set-detail' },
+                    LABEL.rowOrderDetail,
+                    h('br'),
+                    (zh ? '已自定义 ' : '') + rowOrder.length + (zh ? ' 行的顺序' : ' rows reordered'),
+                  ),
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'dpp-set-x',
+                    title: LABEL.rowOrderDetail,
+                    onClick: function () {
+                      try {
+                        writeRowOrder([])
+                        setRowOrder([])
+                        showToast(LABEL.rowOrderResetDone)
+                        refreshAll()
+                      } catch (error) {
+                        /* React guard */
+                      }
+                    },
+                  },
+                  LABEL.rowOrderReset,
+                ),
+              ),
+            )
+          : null,
+
+        // v1.0.0: layout presets card.
+        Object.keys(presets).length === 0 && !openEmpty.preset
+          ? slimRow('preset', LABEL.presetTitle, LABEL.presetEmpty)
+          : h(
           'div',
           { className: 'dpp-set-card' },
           h(
@@ -913,7 +1136,9 @@
               }),
         ),
         // v1.0.0: custom panel groups card.
-        h(
+        Object.keys(cgroups).length === 0 && !openEmpty.cg
+          ? slimRow('cg', LABEL.cgTitle, LABEL.cgEmpty)
+          : h(
           'div',
           { className: 'dpp-set-card' },
           h(
@@ -1059,7 +1284,9 @@
         ),
         // v1.1.0: hidden rows card — restore entries hidden from the context
         // menu. Shows the display name with the original label as detail.
-        h(
+        hiddenRows.length === 0 && !openEmpty.hidden
+          ? slimRow('hidden', LABEL.hiddenTitle, LABEL.hiddenEmpty)
+          : h(
           'div',
           { className: 'dpp-set-card' },
           h(
@@ -1135,7 +1362,9 @@
               }),
         ),
         // v1.1.0: renamed rows card — reset display names back to originals.
-        h(
+        Object.keys(renames).length === 0 && !openEmpty.renames
+          ? slimRow('renames', LABEL.renamesTitle, LABEL.renamesEmpty)
+          : h(
           'div',
           { className: 'dpp-set-card' },
           h(
@@ -1183,49 +1412,7 @@
                 )
               }),
         ),
-        // v1.2.2: custom row order management — visible only while a custom
-        // order exists, so it never nags users who never reordered.
-        rowOrder.length > 0
-          ? h(
-              'div',
-              { className: 'dpp-set-card' },
-              h(
-                'div',
-                { className: 'dpp-set-row' },
-                h(
-                  'div',
-                  { className: 'dpp-set-texts' },
-                  h('div', { className: 'dpp-set-label' }, LABEL.rowOrderTitle),
-                  h(
-                    'div',
-                    { className: 'dpp-set-detail' },
-                    LABEL.rowOrderDetail,
-                    h('br'),
-                    (zh ? '已自定义 ' : '') + rowOrder.length + (zh ? ' 行的顺序' : ' rows reordered'),
-                  ),
-                ),
-                h(
-                  'button',
-                  {
-                    type: 'button',
-                    className: 'dpp-set-x',
-                    title: LABEL.rowOrderDetail,
-                    onClick: function () {
-                      try {
-                        writeRowOrder([])
-                        setRowOrder([])
-                        showToast(LABEL.rowOrderResetDone)
-                        refreshAll()
-                      } catch (error) {
-                        /* React guard */
-                      }
-                    },
-                  },
-                  LABEL.rowOrderReset,
-                ),
-              ),
-            )
-          : null,
+        sectionHead(LABEL.setSecData),
         // v1.3.3: feedback card — issue / survey / manual diagnostics copy.
         // All click-triggered; the diagnostics copy is explicit because the
         // dump contains the user's panel labels and renames.
@@ -1295,148 +1482,11 @@
             ),
           ),
         ),
-        h(
-          'div',
-          { className: 'dpp-set-card' },
-          h(
-            'div',
-            { className: 'dpp-set-row' },
-            h(
-              'div',
-              { className: 'dpp-set-texts' },
-              h('div', { className: 'dpp-set-label' }, LABEL.setPinManage),
-              h('div', { className: 'dpp-set-detail' }, LABEL.setPinManageDetail),
-            ),
-          ),
-          panelList.length === 0
-            ? h('div', { className: 'dpp-set-empty' }, LABEL.setPinEmpty)
-            : (function () {
-                const filtered = filterRows(panelList, pinQuery)
-                const fold = foldRows(filtered, pinQuery, pinShowAll)
-                const head = listControls(panelList.length, filtered.length, fold, pinQuery, setPinQuery, pinShowAll, setPinShowAll)
-                if (filtered.length === 0) return head.concat([h('div', { className: 'dpp-set-empty' }, LABEL.setNoMatch)])
-                return head.concat(fold.rows.map(function (panel, idx) {
-                // Drag-to-reorder top pins (v0.10.0): drag a top-pinned row
-                // onto another top-pinned row to reorder TOP_KEY. HTML5 DnD,
-                // guarded — the pin manager must never throw into React.
-                const draggable = panel.top && panel.idKnown
-                return h(
-                  'div',
-                  {
-                    className: 'dpp-set-chip dpp-set-pinrow' + (draggable ? ' dpp-draggable' : '') + (fold.folded && idx === fold.rows.length - 1 ? ' dpp-set-fade' : ''),
-                    key: panel.id,
-                    draggable: draggable ? 'true' : 'false',
-                    'data-dpp-topid': draggable ? panel.id : undefined,
-                    title: draggable ? LABEL.setDragHint : undefined,
-                    onDragStart: draggable
-                      ? function (event) {
-                          try {
-                            event.dataTransfer.setData('text/plain', panel.id)
-                            event.dataTransfer.effectAllowed = 'move'
-                          } catch (error) {
-                            /* ignore */
-                          }
-                        }
-                      : undefined,
-                    onDragOver: draggable
-                      ? function (event) {
-                          try {
-                            event.preventDefault()
-                            event.dataTransfer.dropEffect = 'move'
-                          } catch (error) {
-                            /* ignore */
-                          }
-                        }
-                      : undefined,
-                    onDrop: draggable
-                      ? function (event) {
-                          try {
-                            event.preventDefault()
-                            event.currentTarget.classList.remove('dpp-droptarget')
-                            const srcId = event.dataTransfer.getData('text/plain')
-                            if (!srcId || srcId === panel.id) return
-                            reorderTopPins(srcId, panel.id)
-                          } catch (error) {
-                            /* ignore */
-                          }
-                        }
-                      : undefined,
-                    onDragEnter: draggable
-                      ? function (event) {
-                          try {
-                            event.preventDefault()
-                            event.currentTarget.classList.add('dpp-droptarget')
-                          } catch (error) {
-                            /* ignore */
-                          }
-                        }
-                      : undefined,
-                    onDragLeave: draggable
-                      ? function (event) {
-                          try {
-                            event.currentTarget.classList.remove('dpp-droptarget')
-                          } catch (error) {
-                            /* ignore */
-                          }
-                        }
-                      : undefined,
-                  },
-                  h(
-                    'span',
-                    { className: 'dpp-set-label' },
-                    panel.top ? panel.label + LABEL.topFlag : panel.label,
-                  ),
-                  h(
-                    'button',
-                    {
-                      type: 'button',
-                      className: 'dpp-set-x',
-                      disabled: !panel.idKnown || !panel.pinned,
-                      title: !panel.idKnown
-                        ? LABEL.setPinNeedMenu
-                        : !panel.pinned
-                          ? LABEL.setTopNeedPin
-                          : undefined,
-                      onClick: function () {
-                        toggleTopPin(panel.id, panel.label)
-                      },
-                    },
-                    panel.top ? LABEL.setTopOff : LABEL.setTop,
-                  ),
-                  h(
-                    'button',
-                    {
-                      type: 'button',
-                      className: 'dpp-set-x',
-                      disabled: !panel.idKnown,
-                      title: panel.idKnown ? undefined : LABEL.setPinNeedMenu,
-                      onClick: function () {
-                        togglePin(panel.id, panel.pinned)
-                      },
-                    },
-                    panel.pinned ? LABEL.setPinUnpin : LABEL.setPinRestore,
-                  ),
-                )
-                }))
-              })(),
-        topStats.stored > 0 && topStats.matched === 0
-          ? h('div', { className: 'dpp-set-empty' }, LABEL.setTopNoMatch)
-          : null,
-        ),
+        // v1.13.0 (b110): bottom actions regrouped — data ops in one row,
+        // maintenance in the next, the destructive one pushed to the right.
         h(
           'div',
           { className: 'dpp-set-actions' },
-          h('button', { type: 'button', className: 'dpp-set-reset', onClick: reset }, LABEL.setReset),
-          h(
-            'button',
-            {
-              type: 'button',
-              className: 'dpp-set-reset dpp-set-danger',
-              title: LABEL.setResetDataTitle,
-              onClick: clearData,
-            },
-            LABEL.setResetData,
-          ),
           h('button', { type: 'button', className: 'dpp-set-reset', onClick: exportSettings }, LABEL.setExport),
           h(
             'button',
@@ -1458,6 +1508,21 @@
               onClick: importSettingsFile,
             },
             LABEL.setImportFile,
+          ),
+        ),
+        h(
+          'div',
+          { className: 'dpp-set-actions dpp-set-actions-maint' },
+          h('button', { type: 'button', className: 'dpp-set-reset', onClick: reset }, LABEL.setReset),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'dpp-set-reset dpp-set-danger',
+              title: LABEL.setResetDataTitle,
+              onClick: clearData,
+            },
+            LABEL.setResetData,
           ),
         ),
         h(

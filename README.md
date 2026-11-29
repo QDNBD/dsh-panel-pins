@@ -164,20 +164,11 @@ Caps the bottom plugin action area at 15vh with internal scrolling, shrinks the 
 
 *Settings → Panel pins*:
 
-| Card | Contents |
+| Section | Cards |
 | --- | --- |
-| Interface style | four skins — Classic / Precision / Soft glass / Structure — switch live, no reload (v1.12.0) |
-| Toggles | collect panel rows / collect plugin entries / icon-only / compact footer / settings-page bridging / three sub-toggles |
-| Sliders | panel list cap, footer cap, overlay cap, QR size (live) |
-| Layout presets | save / apply / delete |
-| Pinned manager | one view of everything; top-pin and drag-reorder; in-card search + fold beyond 6 rows (v1.13) |
-| Row order | shows "N rows customised", one-click reset |
-| Custom groups | create, rename, add members via the **+ panel** picker |
-| Whitelist | edit the always-visible set; in-card search + fold beyond 6 rows (v1.13) |
-| Hidden rows / Renamed rows | restore individually |
-| Settings entries | bridging switch |
-| Feedback & diagnostics | GitHub issue / survey / copy diagnostics |
-| Export & import | clipboard, file and drag-drop; restore default layout |
+| **Appearance** | Interface style (four skins, v1.12.0) / toggles (collect panel rows, collect plugin entries, icon-only, compact footer, settings-page bridging) / compact-footer details / sizes & limits (sliders, live) |
+| **Panel management** | Whitelist and Pinned manager (in-card search + fold beyond 6 rows, v1.13) → row order → layout presets / custom groups / hidden rows / renamed rows (the last four collapse to a single slim row while empty — click to expand, v1.14) |
+| **Data & feedback** | Feedback & diagnostics (GitHub issue / survey / copy diagnostics) / export & import (clipboard, file, drag-drop) / restore default layout / clear pins & whitelist |
 
 ### 7. Settings-page bridging (v1.4)
 
@@ -294,6 +285,7 @@ Client code lives as modules under `src/` (numeric filename prefixes define the 
 
 Actively maintained, usually one version every 1–3 days. Recent:
 
+- **1.14.0** — **Settings-page information architecture**: Panel pins is now three sections — **Appearance** (interface style / compact-footer details / sizes & limits), **Panel management** (whitelist → pinned manager → row order → layout presets / custom groups / hidden rows / renamed rows) and **Data & feedback** (feedback → export/import → maintenance). The pinned manager no longer sits at the bottom behind the feedback card; the sliders card has a title; the four management cards (presets / groups / hidden / renamed) **collapse to a single 42px slim row while empty** — click or press Enter to expand (component state only, nothing persisted); the bottom buttons split into a data row and a maintenance row with the destructive "clear pins & whitelist" pushed to the right; slider value pills share one width. No storage or logic change.
 - **1.13.0** — **long-list ergonomics in Settings**: the whitelist and pin-manager cards render every entry, which turns into a long scroll with dozens of plugins. Both cards now carry an **in-card search box** (case-insensitive contains, shown once a card passes 6 rows; typing filters live and shows all matches) and a **fold** (an empty query with more than 6 rows shows the first 6 plus a “Show all N rows” button, collapsible again). Drag-to-reorder, top-pin and the whitelist switches work exactly as before inside the filtered/folded views; no storage or behavior change beyond the two cards.
 - **1.12.1** — fix: sticky group-head ghosting. The head element inherited `.dpp-ov-head`'s `opacity: .55`, which dimmed the STICKY COVER itself (effective alpha ~0.28 on translucent themes), so rows scrolling beneath bled through as double text. The element is now fully opaque, the dimmed look moved into the text color (color-mix), and the cover blurs whatever scrolls beneath it — same recipe as the menu surface. No behavior change; 353-item regression green; verified on the real machine (computed opacity 1 + blur active, ghosting gone).
 - **1.12.0** — **four interface skins**: Settings → Panel pins gains an *Interface style* segmented control (Classic / Precision / Soft glass / Structure, **Precision default**). Each skin is one gated CSS block keyed on an `html.dpp-skin-<name>` class — **Precision** tightens rows to 32px, strips the rainbow letter badges to mono, hides group counts while a group is expanded; **Soft glass** dilutes the menu surface (color-mix), rounds everything into capsules, grows rows to 38px and shrinks badges to quiet dots; **Structure** makes the search box the hero, turns group counts into chips and paints the current panel row with the brand fill. Classic keeps the pre-skin look byte-identical. The skin rides the layout snapshot (export/import parity) and the factory reset; zero new behavior elsewhere — the full 329-item regression stays green.
