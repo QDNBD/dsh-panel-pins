@@ -211,9 +211,18 @@
         // removes ANY matching entry (id, label, or legacy label now mapped
         // to this id) so duplicates never accumulate across locale switches.
         const list = readWhitelist()
+        const idx = findWhitelistIndex(list, label, id)
+        if (idx >= 0) list.splice(idx, 1)
+        else list.push(id || label)
+        writeWhitelist(list)
+        setWhitelist(readWhitelist())
+        refreshAfterWhitelist()
+      }
+      // v1.14.1 (b111): shared matcher for single and bulk whitelist edits.
+      function findWhitelistIndex(list, label, id) {
         const l = String(label || '').toLowerCase()
         const key = id || null
-        const idx = list.findIndex(function (n) {
+        return list.findIndex(function (n) {
           if (key && n === key) return true
           if (l && n.toLowerCase() === l) return true
           if (key) {
@@ -222,11 +231,41 @@
           }
           return false
         })
-        if (idx >= 0) list.splice(idx, 1)
-        else list.push(key || label)
+      }
+      // v1.14.1 (b111): one-click "all on / all off" for the whitelist card.
+      function whitelistAll(on) {
+        const list = readWhitelist()
+        if (on) {
+          available.forEach(function (avail) {
+            if (findWhitelistIndex(list, avail.label, avail.id || null) < 0) {
+              list.push(avail.id || avail.label)
+            }
+          })
+        } else {
+          for (let i = list.length - 1; i >= 0; i--) {
+            const hit = available.some(function (avail) {
+              return findWhitelistIndex([list[i]], avail.label, avail.id || null) >= 0
+            })
+            if (hit) list.splice(i, 1)
+          }
+        }
         writeWhitelist(list)
         setWhitelist(readWhitelist())
         refreshAfterWhitelist()
+      }
+      // v1.14.1 (b111): highlight the matched substring while an in-card
+      // search is active. Returns a plain string when there is no query.
+      function renderHit(text, query) {
+        const s = String(text || '')
+        const q = String(query || '').trim()
+        if (!q) return s
+        const i = s.toLowerCase().indexOf(q.toLowerCase())
+        if (i < 0) return s
+        return [
+          h('span', { key: 'p' }, s.slice(0, i)),
+          h('span', { key: 'h', className: 'dpp-set-hit' }, s.slice(i, i + q.length)),
+          h('span', { key: 's' }, s.slice(i + q.length)),
+        ]
       }
       function togglePin(id, currentlyPinned) {
         const unpinned = readUnpinned()
@@ -632,7 +671,7 @@
         return out
       }
 
-      function switchRow(label, detail, on, onToggle, extraClass) {
+      function switchRow(label, detail, on, onToggle, extraClass, ariaLabel) {
         return h(
           'div',
           { className: 'dpp-set-row' + (extraClass ? ' ' + extraClass : '') },
@@ -642,7 +681,9 @@
             h('div', { className: 'dpp-set-label' }, label),
             detail ? h('div', { className: 'dpp-set-detail' }, detail) : null,
           ),
-          h(SettingsSwitch, { on: on, onToggle: onToggle, label: label }),
+          // label may be a rendered element (search-hit highlight); the
+          // switch keeps a plain-text name for screen readers.
+          h(SettingsSwitch, { on: on, onToggle: onToggle, label: ariaLabel || (typeof label === 'string' ? label : undefined) }),
         )
       }
 
@@ -852,6 +893,32 @@
               h('div', { className: 'dpp-set-label' }, LABEL.setWhitelist),
               h('div', { className: 'dpp-set-detail' }, LABEL.setWhitelistDetail),
             ),
+            h(
+              'div',
+              { className: 'dpp-set-bulk', title: LABEL.setBulkTitle },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dpp-set-x dpp-set-pillbtn',
+                  onClick: function () {
+                    whitelistAll(true)
+                  },
+                },
+                LABEL.setBulkOn,
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dpp-set-x dpp-set-pillbtn',
+                  onClick: function () {
+                    whitelistAll(false)
+                  },
+                },
+                LABEL.setBulkOff,
+              ),
+            ),
           ),
           available.length === 0
             ? h('div', { className: 'dpp-set-empty' }, LABEL.setPickEmpty)
@@ -864,13 +931,14 @@
                   fold.rows.map(function (avail, idx) {
                     const rowId = avail.id || null
                     return switchRow(
-                      avail.label,
+                      renderHit(avail.label, wlQuery),
                       null,
                       isWhitelisted(avail.label, rowId),
                       function () {
                         toggleWhitelistEntry(avail.label, rowId)
                       },
                       'dpp-set-subrow' + (fold.folded && idx === fold.rows.length - 1 ? ' dpp-set-fade' : ''),
+                      avail.label,
                     )
                   }),
                 )
@@ -904,7 +972,7 @@
                 return h(
                   'div',
                   {
-                    className: 'dpp-set-chip dpp-set-pinrow' + (draggable ? ' dpp-draggable' : '') + (fold.folded && idx === fold.rows.length - 1 ? ' dpp-set-fade' : ''),
+                    className: 'dpp-set-chip dpp-set-pinrow' + (panel.top ? ' dpp-set-pintop' : '') + (draggable ? ' dpp-draggable' : '') + (fold.folded && idx === fold.rows.length - 1 ? ' dpp-set-fade' : ''),
                     key: panel.id,
                     draggable: draggable ? 'true' : 'false',
                     'data-dpp-topid': draggable ? panel.id : undefined,
@@ -965,13 +1033,20 @@
                   h(
                     'span',
                     { className: 'dpp-set-label' },
-                    panel.top ? panel.label + LABEL.topFlag : panel.label,
+                    renderHit(panel.label, pinQuery),
+                    panel.top
+                      ? h(
+                          'span',
+                          { className: 'dpp-set-topbadge' },
+                          LABEL.setTopBadge,
+                        )
+                      : null,
                   ),
                   h(
                     'button',
                     {
                       type: 'button',
-                      className: 'dpp-set-x',
+                      className: 'dpp-set-x dpp-set-pillbtn',
                       disabled: !panel.idKnown || !panel.pinned,
                       title: !panel.idKnown
                         ? LABEL.setPinNeedMenu
@@ -988,7 +1063,7 @@
                     'button',
                     {
                       type: 'button',
-                      className: 'dpp-set-x',
+                      className: 'dpp-set-x dpp-set-pillbtn',
                       disabled: !panel.idKnown,
                       title: panel.idKnown ? undefined : LABEL.setPinNeedMenu,
                       onClick: function () {

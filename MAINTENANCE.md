@@ -81,6 +81,23 @@
 
 - **给共享类加 opacity 时要检查它的所有挂载面**：`.dpp-ov-head` 的 opacity 是给普通分组标题的，但 ghead 同时挂了它，opacity 连「盖在别人上面的背景」一起变透明——凡「元素自身带背景且叠在别的内容上」，层级感一律走 color/背景 alpha，不要走元素 opacity。
 
+## v1.15.0（b111）设置页功能与视觉（2026-12-01）
+
+### 内容
+
+- **搜索命中高亮**：`renderHit(text, query)` 把命中的子串包成 `span.dpp-set-hit`（品牌色 20% color-mix 底），白名单与钉住管理两卡接线；无查询时原样返回字符串。注意 switchRow 新增第 6 参 ariaLabel——label 传元素后 `SettingsSwitch` 的 `aria-label` 不能跟着变 [object Object]。
+- **白名单一键全开/全关**：抽 `findWhitelistIndex(list, label, id)` 共享匹配器（单开关复用），`whitelistAll(on)` 批量写；卡头右侧 `.dpp-set-bulk` 两个 ghost 胶囊按钮，带 title 提示。全关只移除当前列表内可见的条目，不动用户手工加过的旧 id。
+- **钉住行视觉升级**：已置顶行加 `dpp-set-pintop`（品牌色 inset 左边条）+ `dpp-set-topbadge` 徽标（替代原「（置顶）」文字后缀）；置顶/取消钉住按钮改 ghost 胶囊 `dpp-set-pillbtn`。
+- **存量 bug 修复（真机验证抓出）**：`readPanelList` 的 `item.top = topPins.indexOf(item.id)`——topPins 是 `{id,label}` 对象数组，indexOf 找字符串永远 -1，导致**置顶状态从未回读到设置页**（存储与侧栏重放都生效，只有卡片状态瞎）。改为 `topPins.some(e => e && e.id === item.id)`。
+
+### 验证
+
+- test-b111-pin-visual.js 27 项；全量 **16 套件 432 项**全绿。
+- 真机 CDP（cdp-verify-b111.js）11 项全过：bulk 按钮存在、两卡命中高亮（命中文本=查询词）、全部开启 on=6 / 全部关闭 on=0、置顶行徽标+边条出现、再点还原、**localStorage 快照还原**（验证产生的白名单/置顶改动自动还原后 reload）。cdp-shot-b111.js 出验收截图。
+- 坑：插件自己的 React 按钮**响应 programmatic click**（宿主菜单不响应），验证脚本对小按钮用 .click() 而非合成鼠标坐标（真实鼠标易 miss 小胶囊按钮）；测试脚本自己也会犯断言顺序错（bulk 开/关写反）——跑挂先怀疑脚本再怀疑产品。
+
+
+
 ## v1.14.0（b110）设置页信息架构（2026-11-29）
 
 ### 背景

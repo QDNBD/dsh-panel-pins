@@ -221,7 +221,13 @@
       }
       const topPins = readTopPins()
       list.forEach(function (item) {
-        item.top = topPins.indexOf(item.id) !== -1
+        // b111 fix: topPins entries are {id, label} objects — indexOf(item.id)
+        // searched for a string inside an object array and always missed, so
+        // the pin manager never reflected a top-pinned row (the store and the
+        // sidebar replay DID apply; only the settings card stayed blind).
+        item.top = topPins.some(function (e) {
+          return e && e.id === item.id
+        })
       })
       return list
     }
